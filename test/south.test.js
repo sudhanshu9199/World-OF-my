@@ -111,3 +111,37 @@ test('Ultra uses one reusable reflection only on desktop, diving hides reflectio
     region.dispose();
   }
 });
+
+import {createPlayer} from '../js/player/controller.js';
+
+test('crossings lock steering until a safe landing and never strand a save mid-motion',()=>{
+  const state=createSouthState();
+  const scene=new Scene(), camera=new PerspectiveCamera();
+  const player=createPlayer(scene,state.ground,state.blocked,[]);
+  for(const [x,z] of [[-3,68.6],[-3,69.45],[-16,44],[-16,41.25]]){
+    player.spawn({x,z},0,false);
+    const action=state.action(x,z);
+    assert.ok(player.traverse(action.motion,...action.travel));
+    assert.equal(player.grounded,false);
+    assert.equal(player.traverse(action.motion,...action.travel),false);
+    for(let i=0;i<130&&!player.grounded;i++){
+      player.update(1/60,camera,{yaw:0,pitch:-.2},{x:1,forward:1,jump:true},false,false);
+      assert.ok(Number.isFinite(player.position.y));
+    }
+    assert.ok(player.grounded);
+    assert.ok(!state.blocked(player.position.x,player.position.z));
+    assert.deepEqual([player.position.x,player.position.z],action.travel);
+  }
+  assert.ok(!player.traverse('vault',-3,69));
+  player.dispose();
+});
+test('indexed lake covers the diving site without filling dry land',()=>{
+  const scene=new Scene(),island=createSouth(scene,createSouthState(),true);
+  scene.updateMatrixWorld(true);
+  const lake=scene.children[0].children.find(m=>m.geometry?.name==='Glasswater');
+  assert.ok(lake.geometry.index.count>lake.geometry.attributes.position.count);
+  const hits=x=>new Raycaster(new Vector3(x,southY+1,54),new Vector3(0,-1,0)).intersectObject(lake).length;
+  assert.ok(hits(-12));
+  assert.equal(hits(-7),0);
+  island.dispose();
+});

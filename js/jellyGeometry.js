@@ -204,6 +204,12 @@ export async function buildJellyWordGeometries(word = 'SUDHANSHU') {
 
   for (let i = 0; i < word.length; i++) {
     const char = word[i];
+    const existing = rawLetters.find(letter => letter.char === char);
+    if (existing) {
+      rawLetters.push({ ...existing, index: i });
+      totalWidth += existing.width + (i < word.length - 1 ? letterSpacing : 0);
+      continue;
+    }
     const baseGeom = new TextGeometry(char, {
       font,
       size: 1.38,

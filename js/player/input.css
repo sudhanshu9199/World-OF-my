@@ -249,3 +249,10 @@ body:has(#journal) #player-controls .hints { top: 124px; }
   #journal .story-tab { max-width: calc(100vw - 135px); }
 }
 #wallet nav { flex-wrap: wrap; }
+#echo-scene {
+  position:fixed; inset:auto 0 8%; margin:auto; width:min(92vw,540px);
+  background:#071525ef; border:1px solid #74dfcf80; border-radius:16px;
+  padding:16px; color:#e6f4ff; font:500 16px/1.45 system-ui;
+}
+#echo-scene::backdrop { background:linear-gradient(#04122180,transparent 20%,transparent 68%,#041221cc); }
+#echo-scene button { color:#102032; background:#ffc669; border:0; padding:10px 18px; border-radius:12px; margin-top:8px; }

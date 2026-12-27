@@ -110,7 +110,7 @@ export function createPlayerInput(keys, interact, toggleCar) {
       if (dashboard.hidden) return;
       const label = car ? 'Exit' : 'Enter';
       const speed = car && (car.speed < -0.03 ? 'R' : car.speed > 0.03 ? 'D' : 'N');
-      const text = car ? message || (car.name + ' · ' + speed + '  ' + car.kmh + ' km/h') : nearby.name;
+      const text = car ? message || (car.name + ' · ' + speed + '  ' + car.kmh + ' km/h · ' + Math.ceil(car.condition.fuel) + '%') : nearby.name;
       if (text !== status.textContent) status.textContent = text;
       if (label !== vehicleButton.textContent) vehicleButton.textContent = label;
     },
@@ -352,7 +352,7 @@ export function createCitizenPanel({ citizens, profiles, social, clockText, visi
   };
 }
 
-export function createWallet(bank, cargo, command, saves, map) {
+export function createWallet(bank, cargo, command, saves, map, roomMenu) {
   const tab = document.createElement('button');
   tab.id = 'wallet-tab';
   const story = document.querySelector('.story-tab');
@@ -394,15 +394,41 @@ export function createWallet(bank, cargo, command, saves, map) {
     drinkSeconds = undefined;
     const nav = dialog.querySelector('nav');
     nav.replaceChildren();
-    for (const name of ['Bank', 'Inventory', 'Property', 'Map', 'Saves']) {
+    for (const name of ['Bank', 'Inventory', 'Property', 'Map', 'Garage', 'Gallery', 'Settings', 'Saves', 'Room']) {
       button(nav, name, () => { page = name; render(); dialog.scrollTop = 0; }).setAttribute('aria-pressed', String(page === name));
     }
     dialog.querySelector('strong').textContent = s.credits + ' Cr · ' + bank.rank;
     dialog.querySelector('p').textContent = s.meters + ' m driven  /  ' + s.favors.size + ' favors completed';
     body.replaceChildren();
-    if (page === 'Map') map(body, button, line, close);
+    if (page === 'Room') roomMenu(body,button,line);
+    else if (page === 'Map') map(body, button, line, close);
     else if (page === 'Saves') saves(body, button, line);
-    else if (page === 'Bank') {
+    else if (page === 'Gallery') {
+      line('Camera','Keep four recent photos on this device per slot. Select a photo to download it. Photos are separate from save exports.');
+      button(body,'Take photo',()=>{ close(); command('capture'); });
+      command('photos').forEach((url,i)=>{
+        const link=document.createElement('a'), image=document.createElement('img');
+        image.src=url;
+        image.alt='Download photo '+(i+1);
+        image.style.cssText='width:100%;border-radius:10px;margin-top:8px';
+        link.href=url;
+        link.download='Nexora-'+(i+1)+'.jpg';
+        link.append(image);
+        body.append(link);
+      });
+    }
+    else if (page === 'Garage') {
+      for(const [name,car] of Object.entries(s.fleet)){
+        line(name, 'Fuel '+Math.ceil(car.fuel)+'% · Condition '+Math.floor(car.health)+'%');
+        button(body,'Refuel · 15 Cr',()=>{bank.service(name,'fuel');render();},car.fuel>=100||s.credits<15);
+        button(body,'Repair · 35 Cr',()=>{bank.service(name,'health');render();},car.health>=100||s.credits<35);
+      }
+      line('Roadside service','An empty tank limits engine power. Driving still earns credits.');
+    } else if (page === 'Settings') {
+      line('Power','Battery saver limits rendering to about 30 frames per second on a 60 Hz display.');
+      button(body,s.saver?'Disable battery saver':'Enable battery saver',()=>{s.saver=!s.saver;bank.save();render();});
+      line('Standard gamepad','Left stick moves or steers. Right stick looks. A jumps, B interacts, X enters or exits, Y changes view. Hold LB to run. Triggers drive and reverse.');
+    } else if (page === 'Bank') {
       line('Road allowance', (s.cafe ? 50 : 30) + ' Cr every 100 m driven. Next payout in ' + (100 - s.meters % 100) + ' m.');
       line('Community rewards', 'Earn 75 Cr per completed favor and 250 Cr for your first story completion.');
       line('Reputation', 'Complete two favors for Trusted Citizen or drive 300 m for Professional Driver. Own a café share and finish three favors for City Influencer.');
@@ -574,8 +600,15 @@ export function showMap(body, button, line, point, cars, goal, waypoint, select,
     mark({x:(event.clientX-rect.left)*110/rect.width-70,z:(event.clientY-rect.top)*132/rect.height-53});
   };
   if (relay) {
-    line('Quay relay · 60 Cr','Run through the gold markers and return to the start in 45 seconds. Time starts at the first marker.');
-    button(body,relay.active ? 'Cancel relay' : 'Start relay',relay.toggle);
+    if (relay.active) button(body,'Cancel job',()=>relay.toggle());
+    else {
+      line('Jobs','Time starts at the first marker. Follow the gold rings. Collect four survey chips for a hidden job.');
+      button(body,'Quay relay · 45 s · 60 Cr',()=>relay.toggle('courier'));
+      button(body,'Runway sprint · 35 s · 110 Cr',()=>relay.toggle('race'));
+      button(body,'Glasswater rescue · 58 s · 95 Cr',()=>relay.toggle('rescue'));
+      if (relay.secret) button(body,'Surveyors’ cache · 70 s · 150 Cr',()=>relay.toggle('archive'));
+      line('Field notes','Drive Citrine across the bridge for the sprint. For the rescue, dive to the gold ring and bring the swimmer back to shore.');
+    }
   }
   button(body,'Clear pin',()=>mark(null));
   for(const [id,label] of [['meridian','Meridian'],['basin','Glasswater'],['runway','Airport'],['quay','West Quay'],['hero','Civic'],['coast','Beach'],['ember','Ember']])

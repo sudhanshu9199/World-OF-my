@@ -28,7 +28,9 @@ export function depth(x,z) {
 }
 export function southGround(x,z) {
   const rise = 3*fade((-x-4)/12)*fade((49-z)/6);
-  return southY + rise;
+  // Cut a steep approach under the ridge ladder, leaving the pass level.
+  const cut = fade((z-41.25)/2.75)*fade((48-z)/4)*fade((2-Math.abs(x+16))/1.25);
+  return southY + rise*(1-.77*cut);
 }
 export function southRoad(x,z) {
   return (abs(z-50)<1.3 && x>=-5 && x<=35) ||
@@ -62,6 +64,7 @@ export function createSouthState(storage) {
   function blocked(x,z) {
     if (!southLand(x,z)) return true;
     if (upper) return abs(x-upper[0])>1.88 || abs(z-upper[1])>1.47;
+    if (abs(x+16)<.52 && z>41.65 && z<43.65) return true;
     if (abs(x+3)<1.3 && abs(z-69)<.1) return true;
     if (x< -5 && x> -19 && z<47) {
       if (x>=-15 && x<=-9 && abs(z-40)>1 && abs(z-40)<2.1) return true;
@@ -92,9 +95,9 @@ export function createSouthState(storage) {
     for (const [a,b,name,tx,tz] of stations) if(near(x,z,a,b,.95))
       return {label:'Shuttle → '+name,travel:[tx,tz]};
     if(near(x,z,...climb) || near(x,z,-16,41.25))
-      return {label:'Climb ridge ladder',travel:[-16,z>43?41.25:44]};
+      return {label:'Climb ridge ladder',motion:'climb',travel:[-16,z>43?41.25:44]};
     if(abs(x-rail[0])<1.2 && abs(z-rail[1])<.65)
-      return {label:'Vault rail',travel:[x,z<69?69.5:68.5]};
+      return {label:'Vault rail',motion:'vault',travel:[x,z<69?69.5:68.5]};
     for(const site of districts) {
       const [a,b,,name,type]=site;
       if(near(x,z,a,b+1.65,.9)) {
@@ -212,7 +215,8 @@ export function createSouth(scene,state,compact=false) {
   const grid=own(new T.PlaneGeometry(46,46,compact?92:184,compact?92:184).rotateX(-Math.PI/2));
   const pos=grid.attributes.position;
   const colors=new T.BufferAttribute(new Float32Array(pos.count*3),3);
-  const lake=own(new T.BufferGeometry()), triangles=[];
+  const lake=own(new T.PlaneGeometry(9,23,36,92).rotateX(-Math.PI/2).translate(-12,0,60.5));
+  const indices=[];
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=pos.getZ(i)+54,e=edge(x,z),wet=depth(x,z);
     let y=southGround(x,z)-southY;
@@ -226,12 +230,14 @@ export function createSouth(scene,state,compact=false) {
   grid.setAttribute('color',colors);
   grid.computeVertexNormals();
   mesh(grid,surface({vertexColors:true,map:lawn}),0,0,0).receiveShadow=true;
-  for(let z=49;z<72;z+=.25) for(let x=-16.5;x<-7.5;x+=.25){
+  for(let row=0;row<92;row++) for(let col=0;col<36;col++){
+    const x=-16.5+col*.25,z=49+row*.25;
     if(depth(x+.125,z+.125)<=0) continue;
-    triangles.push(x,0,z,x,0,z+.25,x+.25,0,z,x+.25,0,z,x,0,z+.25,x+.25,0,z+.25);
+    const i=row*37+col;
+    indices.push(i,i+37,i+1,i+1,i+37,i+38);
   }
-  lake.setAttribute('position',new T.Float32BufferAttribute(triangles,3));
-  lake.computeVertexNormals();
+  lake.setIndex(indices);
+  lake.name='Glasswater';
   const surfaceWater=mesh(lake,water,0,.016,0);
   let reflection;
   function reflectLake(){
@@ -304,8 +310,11 @@ export function createSouth(scene,state,compact=false) {
   for(const side of [-1,1]) hill(-17+side*1.77,3.85,36,.63,1.9,3.55,0x564956);
   hill(-17,3.85,34.6,3.6,1.9,.47,0x564956);
   hill(-17,5.2,36,2.55,.76,2.5,0x736666,solid,rock);
-  for(let i=0;i<10;i++) hill(-16,2+i*.11,43-i*.14,.86,.05,.08,wood);
-  for(const x of [-16.4,-15.6]) hill(x,2.5,42.4,.06,1.6,.08,wood);
+  for(let i=0;i<=12;i++){
+    const z=44-i*2.75/12;
+    hill(-16,southGround(-16,z)-southY+.065,z,.86,.055,.08,wood);
+  }
+
   for(let i=0;i<9;i++) hill(-14+i*.5,.97,47,.58,2.1,.69,0x606465);
   hill(-12,1.05,48,2.35,2.1,2.25,0x607266);
   const fall=mesh(box,water,-12,1.05,49.23);
@@ -414,6 +423,7 @@ export function createSouth(scene,state,compact=false) {
   const chips=finds.map(([x,z],i)=>mesh(own(new T.OctahedronGeometry(.135)),neon,x,i===0?-1.42:southGround(x,z)-southY+.31,z));
   const gulls=own(new T.InstancedMesh(box,solid,compact?8:18));
   const fish=own(new T.InstancedMesh(rock,solid,compact?6:14));
+  for(let i=0;i<fish.count;i++) fish.setColorAt(i,tint.setHex(i%2?0xff8147:0x58d7ce));
   root.add(gulls,fish);
   const drops=compact?280:950;
   const mist=own(new T.BufferGeometry());
@@ -479,7 +489,7 @@ export function createSouth(scene,state,compact=false) {
       const sealed=indoors && !state.open.has(state.room(x,z));
       infrastructure.visible=mountains.visible=signals.visible=!sealed && !submerged;
       clouds.visible=clouds.visible && !sealed && !submerged;
-      furniture.visible=!submerged;
+      furniture.visible=!submerged && (indoors || x>-6 && z>32 && z<75);
       spray.visible=!sealed && near(x,z,-12,49,14);
       if(spray.visible){
         for(let i=0;i<spray.count;i++){
@@ -515,7 +525,7 @@ export function createSouth(scene,state,compact=false) {
         }
       }
       fish.visible=near(x,z,-12,54,10);
-      gulls.visible=level>0 && !sealed && !submerged;
+      gulls.visible=level>0 && !sealed && !submerged && near(x,z,6,70,level===1?19:32);
       for(const flock of [gulls,fish]){
         if(!flock.visible) continue;
         for(let i=0;i<flock.count;i++){
@@ -523,7 +533,6 @@ export function createSouth(scene,state,compact=false) {
             const a=t*.63+i*2.4,r=1.2+i%5*.37;
             dummy.position.set(-12+r*Math.sin(a),-.6-i%4*.21,54+r*Math.cos(a));
             dummy.rotation.set(0,a,0);dummy.scale.set(.17,.055,.049);
-            flock.setColorAt(i,tint.setHex(i%2?0xff8147:0x58d7ce));
           } else {
             const j=i>>1,a=t*.28+j*2.3,s=i%2?1:-1;
             dummy.position.set(6+7*Math.cos(a)+s*.16,3+j*.22,70+3*Math.sin(a));
@@ -532,7 +541,6 @@ export function createSouth(scene,state,compact=false) {
           dummy.updateMatrix();flock.setMatrixAt(i,dummy.matrix);
         }
         flock.instanceMatrix.needsUpdate=true;
-        if(flock.instanceColor) flock.instanceColor.needsUpdate=true;
         flock.frustumCulled=false;
       }
     },

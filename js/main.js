@@ -1,12 +1,12 @@
 import { createSouth, createSouthState, southRegion, southCarBlocked, depth, stops } from './south.js';
 import { profiles, saveMenu } from './profiles.js';
 import { createQuay, quayY, quayBlocked } from './quay.js';
-import { createPlayer } from './player/controller.js';
+import { createPad, createPlayer } from './player/controller.js';
 import { showMap, createWallet, createEffects, createPlayerInput, createJournal, createCitizenPanel } from './player/input.js';
 import { createPerformanceMonitor } from "./performance.ts";
 import * as THREE from 'three';
 import { createStudioScene, frameWordForViewport } from './sceneSetup.js';
-import { buildJellyWordGeometries } from './jellyGeometry.js';
+
 import { createJellyLetterMaterial } from './jellyMaterial.js';
 import { JellyPhysicsSystem } from './jellyPhysics.js';
 import { evalIslandElevation, evalEarthCurvatureY, ISLAND_CENTER, TOWN_CENTER } from './islandSurface.js';
@@ -15,7 +15,37 @@ import { createRelay, createEcho, createEconomy, createWorldActions, createStory
 import { A2ARegistry } from './a2aRegistry.js';
 import { createAICitizensSystem, createRelationships, RESIDENTS, clockText } from './aiAgents.js';
 
+async function prepareTitle(word) {
+  let worker;
+  try {
+    worker = new Worker(new URL('./title.worker.js', import.meta.url), {type:'module'});
+    const data = await new Promise((resolve,reject) => {
+      worker.onmessage = event => resolve(event.data);
+      worker.onerror = reject;
+      worker.onmessageerror = reject;
+      worker.postMessage(word);
+    });
+    if (data) {
+      const geometries = new Map();
+      for (const [char,{position,normal,index}] of data.glyphs) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position',new THREE.BufferAttribute(position,3));
+        geometry.setAttribute('normal',new THREE.BufferAttribute(normal,3));
+        geometry.setIndex(new THREE.BufferAttribute(index,1));
+        geometry.computeBoundingBox();
+        geometries.set(char,geometry);
+      }
+      for (const item of data.result.letters) item.geometry = geometries.get(item.char);
+      return data.result;
+    }
+  } catch { /* Workers may be disabled by the host. */ }
+  finally { worker?.terminate(); }
+  const {buildJellyWordGeometries} = await import('./jellyGeometry.js');
+  return buildJellyWordGeometries(word);
+}
+
 async function init() {
+  const title = prepareTitle('SUDHANSHU');
   const container = document.getElementById('canvas-container');
   const loadingOverlay = document.getElementById('loading-overlay');
   const returnSkyBtn = document.getElementById('return-sky-btn');
@@ -44,7 +74,7 @@ async function init() {
   const wordGroup = new THREE.Group();
   scene.add(wordGroup);
 
-  const { letters, totalWidth, maxHeight } = await buildJellyWordGeometries('SUDHANSHU');
+  const { letters, totalWidth, maxHeight } = await title;
 
   const letterMeshes = letters.map((item) => {
     const material = createJellyLetterMaterial(item.height * 0.5);
@@ -637,6 +667,35 @@ async function init() {
   const storyScene = createStoryScene(scene, mission);
   const relay = createRelay();
   const echo = createEcho(storyStorage);
+  const sceneCaption = document.createElement('dialog');
+  sceneCaption.id = 'echo-scene';
+  sceneCaption.innerHTML = '<p role="status"></p><button type="button">Skip</button>';
+  document.body.append(sceneCaption);
+  let rooftopShot = null;
+  sceneCaption.querySelector('button').onclick = () => sceneCaption.close();
+  sceneCaption.onclose = () => {
+    rooftopShot = null;
+    journal.render(true);
+  };
+  function playMeeting(chapter) {
+    onBlur();
+    journal.open(false);
+    chapter.y = getWalkableGroundY(chapter.x,chapter.z,true);
+    rooftopShot = {chapter, elapsed:0};
+    sceneCaption.showModal();
+  }
+  function updateMeeting(dt,now) {
+    const {chapter} = rooftopShot;
+    const t = rooftopShot.elapsed += dt;
+    const line = t < 3.4 ? 'Nia · I counted seven seconds on the roof. The city cameras counted none.' :
+      'Nia · Listen to the recorder at Studio 217. That second voice is yours.';
+    const caption = sceneCaption.querySelector('p');
+    if (caption.textContent !== line) caption.textContent = line;
+    storyScene.update(dt,now/1000,chapter,player.position);
+    camera.position.set(chapter.x+.36-t*.054,chapter.y+.54,chapter.z-.72+t*.09);
+    camera.lookAt(chapter.x-.82,chapter.y+.49,chapter.z-.37);
+    if (t>=7) sceneCaption.close();
+  }
   const journal = createJournal(mission, WELCOME, storyCommand, echo);
   const echoActive = () => mission.earned && !mission.saved && !mission.objective && !echo.conclusion;
   const echoReady = () => echoActive() && isLanded && !driving && !camTransition.active &&
@@ -647,7 +706,10 @@ async function init() {
   let storyUse = false;
 
   const bank = createEconomy(storyStorage);
+  for(const car of trafficSystem.cars) car.condition=bank.state.fleet[car.name];
   const effects = createEffects(bank.state);
+  const headlamp = new THREE.SpotLight(0xffedc7,0,6,.47,.55,1.4);
+  scene.add(headlamp,headlamp.target);
   const residentsWith = status => Object.keys(RESIDENTS).filter(name => social.relationship(name).favor === status);
   function settle() {
     const reward = bank.reconcile(mission.earned, residentsWith('done'));
@@ -655,7 +717,50 @@ async function init() {
     return reward;
   }
   settle();
-  let waypoint = null;
+  let waypoint = null, photoPending = false;
+  const albumKey = 'nexora.album.' + storyStorage.id;
+  function photos() {
+    try {
+      const data=JSON.parse(window.localStorage.getItem(albumKey));
+      if(Array.isArray(data)) return data.filter(url=>typeof url==='string' && url.startsWith('data:image/jpeg;base64,')).slice(0,4);
+    } catch { /* Storage disabled */ }
+    return [];
+  }
+  function capturePhoto() {
+    photoPending=false;
+    try {
+      const canvas=document.createElement('canvas'), source=renderer.domElement;
+      const ratio=Math.min(1,720/Math.max(source.width,source.height));
+      canvas.width=Math.round(source.width*ratio);
+      canvas.height=Math.round(source.height*ratio);
+      canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+      const album=[canvas.toDataURL('image/jpeg',.78),...photos().slice(0,3)];
+      window.localStorage.setItem(albumKey,JSON.stringify(album));
+      journal.tell('Photo saved · Open Gallery to download.');
+    } catch { journal.tell('Photo could not be saved. Check available browser storage.'); }
+  }
+  let session;
+  function publicPose(){
+    if(!isLanded || camTransition.active || blackoutAt!==null || rooftopShot) return null;
+    const {x,y,z}=driving?.pos || player.position;
+    return {x,y,z,yaw:driving?.yaw ?? player.heading,car:driving?.name ?? null};
+  }
+  async function roomMenu(body,button,line){
+    if(location.host!=='127.0.0.1:4188'){
+      line('Local multiplayer','Launch npm run multiplayer and open http://127.0.0.1:4188/ in two separate browser profiles. Single-player saves stay on their original port.');
+      return;
+    }
+    const marker=document.createElement('p');
+    marker.textContent='Loading room…';
+    body.append(marker);
+    try{
+      const module=await import('./session.js');
+      if(!marker.isConnected) return;
+      marker.remove();
+      session ??= module.createSession(scene,trafficSystem.cars,publicPose);
+      session.menu(body,button,line);
+    } catch {marker.textContent='Room unavailable.';}
+  }
   const wallet = createWallet(bank, () => residentsWith('carrying').map(name =>
     RESIDENTS[name].item + ' → ' + RESIDENTS[name].to), action => {
     if (action === 'open') {
@@ -667,6 +772,8 @@ async function init() {
       effects.motor(null);
       return true;
     }
+    if (action === 'photos') return photos();
+    if (action === 'capture') { photoPending=true; return; }
     if (action === 'canRecall') return !mission.objective;
     if (action === 'purchase') effects.reward();
     else if (action === 'sound') effects.toggle();
@@ -680,16 +787,16 @@ async function init() {
       if (driving) parkCar();
       jumpToLandmark(dest);
     }, mission.objective ? null : {
-      active: Boolean(relay.target),
-      toggle() {
+      active: Boolean(relay.target), secret: south.mask===15,
+      toggle(id) {
         if (relay.target) { relay.cancel(); close(); }
         else {
-          relay.start();
+          if (!relay.start(id,south.mask)) return;
           close();
-          jumpToLandmark('quay');
+          jumpToLandmark(relay.job.dest);
         }
       }
-    }));
+    }), roomMenu);
 
   function savePosition() {
     if (!isLanded || isOnRooftop || isInsideBuilding || driving || !player.grounded || mission.objective || relay.target ||
@@ -749,9 +856,11 @@ async function init() {
   function storyCommand(action) {
     if (camTransition.active || blackoutAt !== null) return;
     if (action === 'release' || action === 'keep') {
+      const chapter = echo.chapter;
       if (echoReady() && echo.advance(player.position, isOnRooftop, action)) {
         effects.reward();
-        journal.render(true);
+        if (chapter.step===0) playMeeting(chapter);
+        else journal.render(true);
       } else journal.tell('Move to the indicated location on foot, then open this message again. ' + echo.chapter.line);
       return;
     }
@@ -838,17 +947,18 @@ async function init() {
       else if (needsCar && !driving && ember.contains(point.x, point.z, 0.55)) prompt = 'Enter';
     } else if (goal) prompt = 'Retry';
     if (relay.target) {
-      const result = relay.tick(outside && !driving && player.grounded ? point : null, dt);
+      const mode = driving ? 'drive' : south.diving ? 'dive' : 'walk';
+      const result = relay.tick(outside && (driving || player.grounded) ? point : null, dt, mode);
       if (result) {
         if (result === 'paid') {
-          bank.completeRelay();
+          bank.completeRelay(relay.job);
           effects.reward();
         }
-        journal.tell(result === 'paid' ? 'Relay delivered · +60 Cr' : 'Time expired. Retry from the Map.');
+        journal.tell(result === 'paid' ? relay.job.name + ' complete · +' + relay.job.pay + ' Cr' : 'Time expired. Retry from the Map.');
       } else {
         const next = relay.target;
-        next.y = quayY;
-        journal.track(point, next, groundLook.yaw, relay.seconds + 's · ' +
+        next.y = next.mode === 'dive' ? south.ground(next.x,next.z) : getWalkableGroundY(next.x,next.z,false);
+        journal.track(point, next, groundLook.yaw, (next.mode !== mode ? next.mode + ' · ' : '') + relay.seconds + 's · ' +
           Math.round(Math.hypot(point.x-next.x,point.z-next.z)/.32) + ' m');
         storyScene.update(dt, now / 1000, outside ? next : null, point);
         return;
@@ -857,7 +967,7 @@ async function init() {
     if (echoActive()) {
       const next = echo.chapter;
       const local = isLanded && !camTransition.active && (next.step === 0 ? isOnRooftop :
-        outside && (point.x < -41) === (next.x < -41));
+        outside && !southRegion(point.x,point.z) && (point.x < -41) === (next.x < -41));
       journal.track(point, local ? next : null, groundLook.yaw, echoReady() ? 'Open phone' : '');
       next.y = getWalkableGroundY(next.x, next.z);
       storyScene.update(dt, now / 1000, local ? next : null, point);
@@ -870,6 +980,7 @@ async function init() {
 
   function parkCar() {
     driving.park();
+    bank.save();
     driving = null;
     driveMessage = '';
     input.reset();
@@ -902,19 +1013,20 @@ async function init() {
     }
   }
 
-  function updateDriving(dt) {
-    const state = input.read();
+  const pollPad=createPad();
+  function updateDriving(dt,state) {
     const { x, z } = driving.pos;
+    const health=driving.condition.health;
     trafficSystem.drive(driving, dt, state, roadBlocked);
+    if (health!==driving.condition.health) bank.save();
     if (bank.travel(Math.hypot(driving.pos.x - x, driving.pos.z - z) / 0.32)) effects.reward();
     player.followCar(dt, driving, camera, groundLook, state, roadBlocked);
     if (Math.abs(driving.speed) <= 0.08 && driveMessage.startsWith('Stop')) driveMessage = '';
     if (Math.abs(driving.speed) > 0.08 && driveMessage.startsWith('Exit')) driveMessage = '';
   }
 
-  const updateGroundWalking = (dt) => {
+  const updateGroundWalking = (dt,state) => {
     const { x, z } = player.position;
-    const state = input.read();
     if (southRegion(x,z)) {
       south.movement(x,z,Boolean(state.x || state.forward || state.jump));
       state.swimming = depth(x,z) > .2;
@@ -1108,7 +1220,7 @@ async function init() {
   };
   const onDayNightClick = () => toggleDayNight();
   const onKeyDown = (event) => {
-    if (wallet.open) return;
+    if (wallet.open || rooftopShot) return;
     if (blackoutAt !== null) return;
     if (people.open && event.key === 'Escape') {
       people.close();
@@ -1142,7 +1254,9 @@ async function init() {
       const action = south.action(player.position.x,player.position.z);
       if (!action) return;
       localAction = null;
-      if (action.travel) storyLanding(...action.travel);
+      if (action.motion) {
+        if (!player.traverse(action.motion,...action.travel)) south.inform('Landing blocked');
+      } else if (action.travel) storyLanding(...action.travel);
       else if (action.purchase) {
         const ok = bank.buy(action.purchase);
         if (ok) effects.reward();
@@ -1224,10 +1338,11 @@ async function init() {
   const animate = (now) => {
     rafId = requestAnimationFrame(animate);
     const frameMs = now - lastTime;
+    if (bank.state.saver && frameMs < 32) return;
     const dt = Math.min(0.1, frameMs * 0.001);
     lastTime = now;
     wallet.update();
-    if (wallet.open) return;
+    if (wallet.open || document.hidden) return;
 
     if (blackoutAt !== null) {
       const seconds = (now - blackoutAt) / 1000;
@@ -1316,15 +1431,29 @@ async function init() {
       const lookAlpha = 1 - Math.exp(-Math.min(dt, 0.05) * 14.0);
       groundLook.yaw += (groundLook.targetYaw - groundLook.yaw) * lookAlpha;
       groundLook.pitch += (groundLook.targetPitch - groundLook.pitch) * lookAlpha;
-      if (driving) updateDriving(dt);
-      else updateGroundWalking(dt);
+      if (rooftopShot) player.hide();
+      else {
+        const state = input.read();
+        if (!people.open && document.hasFocus()) {
+          let pad;
+          try { pad=navigator.getGamepads?.()?.find(p=>p?.mapping==='standard'); } catch { /* Permission policy */ }
+          const command=pollPad(pad,state,groundLook,dt,driving);
+          if(command==='use') interact();
+          if(command==='car') toggleCar();
+        }
+        if (!camTransition.active) {
+          if (driving) updateDriving(dt,state);
+          else updateGroundWalking(dt,state);
+        }
+      }
     } else {
       if (driving) parkCar();
       player.hide();
       controls.update();
     }
     updateProximityTriggers();
-    updateStory(dt, now);
+    if (rooftopShot) updateMeeting(dt,now);
+    else updateStory(dt, now);
     if (visiting && !camTransition.active) {
       if (isLanded && player.position.distanceTo(visiting.pos) < 1.12) people.talk(visiting);
       else aiCitizens.meet(null);
@@ -1344,6 +1473,13 @@ async function init() {
     } else if (!isLanded || !southRegion(player.position.x,player.position.z)) south.reset();
     people.update(hour);
     effects.motor(driving);
+    headlamp.intensity = driving && nightMix>.28 ? 3.2*nightMix : 0;
+    if(headlamp.intensity){
+      const {pos,yaw}=driving;
+      const dx=Math.sin(yaw),dz=Math.cos(yaw);
+      headlamp.position.set(pos.x+dx*.37,pos.y+.2,pos.z+dz*.37);
+      headlamp.target.position.set(pos.x+dx*3,pos.y-.07,pos.z+dz*3);
+    }
     input.active(isLanded && !camTransition.active && !people.talking,
       localAction || nearCitizen || storyUse || isOnRooftop || nearEntryTrigger || nearGateTrigger || nearElevatorTrigger || nearDeskTrigger);
     input.vehicle(driving, !driving && isLanded && !isInsideBuilding && !isOnRooftop &&
@@ -1361,7 +1497,9 @@ async function init() {
     meridian?.update(now * .001,camera,nightMix);
     effects.thunder(meridian?.lightning);
     quay.update(now * .001, camera);
+    session?.update(dt);
     renderer.render(scene, camera);
+    if(photoPending) capturePhoto();
     scene.fog.density = density;
     scene.fog.color.copy(fogColor);
     monitor.sample(frameMs);
@@ -1375,8 +1513,12 @@ async function init() {
     cancelAnimationFrame(rafId);
     window.removeEventListener('pagehide', bank.save);
     bank.save();
+    session?.dispose();
     wallet.dispose();
+    headlamp.dispose();
+    scene.remove(headlamp,headlamp.target);
     effects.dispose();
+    sceneCaption.remove();
     journal.dispose();
     storyScene.dispose();
     monitor.dispose();
@@ -1409,8 +1551,8 @@ async function init() {
     window.removeEventListener('pointermove', onLookPointerMove);
     window.removeEventListener('pointerup', onLookPointerEnd);
     window.removeEventListener('pointercancel', onLookPointerEnd);
+    for (const geometry of new Set(letterMeshes.map(mesh=>mesh.geometry))) geometry.dispose();
     for (const mesh of letterMeshes) {
-      mesh.geometry.dispose();
       mesh.material.dispose();
     }
     people.dispose();

@@ -879,16 +879,23 @@ export function createStoryScene(scene, mission) {
   const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), glow);
   group.add(ring, gem);
   guide.root.visible = ring.visible = gem.visible = false;
+  const arrival=guide.root.position.clone();
   function update(dt, time, target, point) {
     door.visible = !mission.earned;
-    guide.root.visible = ['meet', 'keys'].includes(mission.objective?.id);
+    const rooftop = target?.step === 0;
+    const rescue = target?.rescue;
+    guide.root.visible = Boolean(rescue) || rooftop || ['meet', 'keys'].includes(mission.objective?.id);
+    if (rooftop) guide.root.position.set(target.x-.82,target.y,target.z-.37);
+    else if (rescue==='waiting') guide.root.position.set(-12,target.y,54);
+    else if (rescue==='following') guide.root.position.set(point.x-.42,point.y,point.z+.22);
+    else if (guide.root.visible) guide.root.position.copy(arrival);
     if (guide.root.visible) {
-      guide.pose(dt, 0, false, 0, false);
+      guide.pose(dt, 0, false, 0, false, !!rescue, false, rooftop ? 'speak' : undefined);
       guide.root.rotation.y = Math.atan2(point.x - guide.root.position.x, point.z - guide.root.position.z);
     }
     ring.visible = gem.visible = Boolean(target);
     if (!target) return;
-    const drive = ['cross', 'park'].includes(mission.objective?.id);
+    const drive = target.mode === 'drive' || ['cross', 'park'].includes(mission.objective?.id);
     ring.scale.setScalar(drive ? 1.12 : 0.38);
     ring.position.set(target.x, (target.y ?? streetHeight(target.x, target.z)) + 0.065, target.z);
     gem.position.copy(ring.position);
@@ -912,7 +919,13 @@ export function createEconomy(storage) {
   let persistent = true, old;
   try { old = JSON.parse(storage.getItem(key)); } catch { persistent = false; }
   const count = (n, fallback = 0) => Number.isSafeInteger(n) && n >= 0 ? n : fallback;
+  const percent = n => Number.isFinite(n) ? Math.min(100,Math.max(0,n)) : 100;
+  const fleet = Object.fromEntries(['Ember','Lagoon','Citrine'].map(name=>{
+    const saved=old?.fleet?.[name];
+    return [name,{fuel:percent(saved?.fuel),health:percent(saved?.health)}];
+  }));
   const state = {
+    fleet, saver:old?.saver===true,
     credits: count(old?.credits, 100), coffee: Math.min(9, count(old?.coffee)),
     meters: count(old?.meters), boostUntil: count(old?.boostUntil),
     studio: old?.studio === true, parking: old?.parking === true,
@@ -960,7 +973,17 @@ export function createEconomy(storage) {
   }
   return {
     state, prices, save, reconcile, travel, buy,
-    completeRelay() { state.credits += 60; save(); },
+    service(name,part) {
+      if(!Object.hasOwn(fleet,name) || !['fuel','health'].includes(part)) return false;
+      const car=fleet[name];
+      const cost=part==='fuel'?15:35;
+      if(car[part]>=100 || state.credits<cost) return false;
+      state.credits-=cost;
+      car[part]=100;
+      save();
+      return true;
+    },
+    completeRelay(job=jobs.courier) { state.credits += job.pay; save(); },
     get persistent() { return persistent; },
     get rank() {
       if (state.cafe && state.parking && state.studio && state.favors.size >= 4 && state.meters >= 1000) return 'Nexora Legend';
@@ -1028,24 +1051,48 @@ export function createEcho(storage) {
   };
 }
 
-// A timed courier run uses simulation time so opening the wallet pauses it.
+// Only active simulation time counts. Vehicles and diving are checked at the checkpoint.
+export const jobs = {
+  courier: {name:'Quay relay',dest:'quay',seconds:45,pay:60,
+    route:[[-54,7],[-57,1],[-51,1],[-54,-7],[-54,7]]},
+  rescue: {name:'Glasswater rescue',dest:'basin',seconds:58,pay:95,
+    route:[[-7,54],[-12,54,'dive'],[-7,54]]},
+  race: {name:'Runway sprint',dest:'meridian',seconds:35,pay:110,
+    route:[[5,50],[14,50],[23,50],[31,50],[34,54]]},
+  archive: {name:'Surveyors’ cache',dest:'summit',seconds:70,pay:150,
+    route:[[-15,40],[-17,37],[-16,44],[-7,54]]}
+};
+
 export function createRelay() {
-  const route = [[-54,7],[-57,1],[-51,1],[-54,-7],[-54,7]].map(([x,z])=>({x,z}));
-  let index = -1, remaining = 0;
+  let job=jobs.courier, index=-1, remaining=0, route=[];
   return {
     get target() { return route[index]; },
+    get job() { return job; },
     get seconds() { return Math.ceil(remaining); },
-    start() { index = 0; remaining = 45; },
-    cancel() { index = -1; },
-    tick(point, dt) {
-      if (!this.target) return;
-      if (index && (remaining -= dt) <= 0) {
-        index = -1;
+    start(id='courier',mask=0) {
+      if (!Object.hasOwn(jobs,id) || (id==='archive' && mask!==15) || this.target) return false;
+      job=jobs[id];
+      route=job.route.map(([x,z,mode])=>({x,z,mode:id==='race'?'drive':mode||'walk'}));
+      if(id==='rescue'){
+        route[1].rescue='waiting';
+        route[2].rescue='following';
+      }
+      index=0;
+      remaining=job.seconds;
+      return true;
+    },
+    cancel() { index=-1; },
+    tick(point,dt,mode='walk') {
+      const goal=this.target;
+      if (!goal) return;
+      if (index && (remaining-=dt)<=0) {
+        index=-1;
         return 'timeout';
       }
-      if (!point || Math.hypot(point.x-this.target.x,point.z-this.target.z) > .75) return;
-      if (++index === route.length) {
-        index = -1;
+      if (!point || mode!==goal.mode ||
+          Math.hypot(point.x-goal.x,point.z-goal.z)>(mode==='drive'?1.1:.75)) return;
+      if (++index===route.length) {
+        index=-1;
         return 'paid';
       }
     }

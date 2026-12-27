@@ -152,3 +152,10 @@ js/main.js connects the clock, travel, story context and proximity controls. Sto
 createEconomy in js/worldActions.js owns nexora.wallet.v1. It reconciles permanent studio and favor awards on load and completion. Distance uses the same 0.32 world units per meter as the journal. Only displacement inside the drive update counts. The player controller applies a temporary sprint multiplier from the saved coffee expiry time.
 
 js/player/input.js owns the wallet dialog and gesture-activated Web Audio graph. The existing frame loop supplies grounded step distance and car speed. A single oscillator tracks engine pitch. Short effects stop automatically. The graph mutes when hidden and closes on disposal.
+
+## Phases 8–11 · Checkpoints
+
+- js/south.js and js/quay.js supply the expansion geometry, movement boundaries and interaction state. The existing controller owns transient traversal motion. js/profiles.js isolates secondary save slots.
+- js/worldActions.js owns the ECHO state machine, job rules, payouts and fleet condition. The existing journal, map and wallet in js/player/input.js expose these systems.
+- js/title.worker.js prepares the same high-detail meshes in a worker and transfers typed arrays once per glyph. js/main.js uses the original geometry builder as fallback.
+- js/session.js loads on demand from the Room tab on the multiplayer origin. multiplayer.js serves the production build and transient loopback sessions. Room data has no authority over saved progression.

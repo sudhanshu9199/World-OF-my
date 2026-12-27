@@ -102,7 +102,7 @@ Use the same browser, host and port as before to see existing local saves. Run n
 Check the entire Welcome → ECHO journey on real desktop and mobile hardware, including both endings, driving handoffs, returning from the island, save reload and sustained performance in wet weather. The scene uses stylized geometry and local mist and rain. The additional city districts, full traversal and weather systems, cinematic production, complete vehicle and career expansion, full phone suite, advanced rendering passes, cloud services and multiplayer remain outstanding. Citizen AI remains paused.
 ## Phase 8 · Meridian
 
-Choose Explore → Meridian. The gold car Citrine is parked next to the shuttle. Press F or Enter on the touch controls to drive. The shuttle uses E or Use and connects downtown, the airport and the harbor. Shuttles, ladders and vaults use travel transitions. Traffic lights are visual signals. The original traffic simulation stays in the original city.
+Choose Explore → Meridian. The gold car Citrine is parked next to the shuttle. Press F or Enter on the touch controls to drive. The shuttle uses E or Use and connects downtown, the airport and the harbor. Shuttles use travel transitions. Approach the North Ridge ladder or the rail south of Cedar Row and press E or Use for an animated crossing. Steering resumes on landing. Traffic lights are visual signals. The original traffic simulation stays in the original city.
 
 Approach the front entrance on the south side of a building. Open the door, walk inside, then use the left counter, right chair or rear lift. Return to the illuminated terrace pad for the ride down. Move to stand up. Coffee purchases share the wallet and inventory. The buildings share a lobby layout.
 
@@ -111,3 +111,23 @@ Visit Glasswater and walk into the lake. Use Dive in deeper water and Surface to
 Weather and seasonal foliage are local visual cycles. The Ultra preset enables a planar lake reflection on desktop. Keep Auto on for adaptive resolution and use Economy on slower devices. Sustained FPS on physical phones remains unverified.
 
 The archive includes the built dist directory and source. Serve dist over HTTP or run npm ci and npm run dev with Node 24. Save data stays in the browser origin. Use the wallet export before moving to another host or port.
+
+## Phase 9 · ECHO and jobs
+
+Answer the rooftop call after Welcome to Nexora for a seven-second subtitled scene with Nia. Skip or Escape returns to the journal. Progress saves before the scene.
+
+Open the credits button, then Map. Runway sprint requires a car. Pick up Citrine near the downtown shuttle, then follow the rings across the airport bridge. Glasswater rescue requires diving to the swimmer and returning to shore. Recover all four survey chips to expose Surveyors’ cache. The first checkpoint starts each timer. Use Cancel job to leave the active route. Jobs reset on reload.
+
+## Phase 10 · Garage, camera and controls
+
+Open the credits button for Garage, Gallery and Settings. Vehicle damage and fuel are stored with wallet progress. Refuel for 15 Cr and repair for 35 Cr. Garage service is available remotely. Reserve power keeps an empty vehicle mobile. Active headlights turn on at dusk.
+
+Take a photo in Gallery to keep a HUD-free JPEG from the next rendered frame. The last four photos per slot live in local browser storage outside exported saves. Download to keep a copy. Battery saver caps rendering near 30 FPS on a 60 Hz screen. Standard gamepads support movement, looking, jump, use, vehicle entry and driving as listed in Settings. Menus still use mouse or touch.
+
+## Phase 11 · Local multiplayer prototype
+
+Run npm run multiplayer with Node 24 and open http://127.0.0.1:4188/ in separate browser profiles on this computer. With dist already built, node multiplayer.js starts the room without rebuilding. The game starts offline. Open the credits button, Room, Join room. Land at the same destination in each profile to see the other player. Use separate profiles to avoid competing writes to the same browser save. Use Leave room to disconnect.
+
+The server accepts six temporary guests. Room messages and best times are held in memory. The server checks the five Runway sprint gates in order, independently of local job payouts. Other players are visual, with no shared collision, wallet, story or persistent state. The prototype is restricted to loopback. It has no account system, public matchmaking, voice, trading, cloud saves or production anti-cheat.
+
+Run node --test for logic and local session tests. After npm run build, node verify-build.mjs verifies the production asset responses and runs the built worker with browser messaging emulated in Node. These tests do not measure device FPS.

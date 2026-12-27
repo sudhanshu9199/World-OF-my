@@ -239,6 +239,7 @@ import { southRoad } from './south.js';
 
 export class DriveCar {
   constructor(group, name, x, z, ground, yaw = Math.PI) {
+    this.condition = {fuel:100,health:100};
     this.kind = 'drive';
     this.name = name;
     this.group = group;
@@ -275,7 +276,9 @@ export class DriveCar {
     const front = terrain(x + s * 0.205, z + c * 0.205);
     const rear = terrain(x - s * 0.205, z - c * 0.205);
     const incline = Math.atan2(front - rear, WHEELBASE);
-    const engine = throttle * (throttle < 0 ? 0.74 : 1.23) * grip;
+    // Reserve power keeps low-credit players able to reach a service point.
+    const power = this.condition.fuel<=0 ? .36 : .55 + .0045*this.condition.health;
+    const engine = power * throttle * (throttle < 0 ? 0.74 : 1.23) * grip;
     const resistance = (paved ? 0.072 : 0.24) + 0.032 * v * v;
     const brake = input.handbrake ? 1.65 : this.braking ? 2.15 : 0;
     const force = (brake ? 0 : engine) - 9.81 * UNIT * Math.sin(incline);
@@ -291,10 +294,12 @@ export class DriveCar {
     const nx = x + Math.sin(yaw + this.slip) * travel;
     const nz = z + Math.cos(yaw + this.slip) * travel;
     if (obstructed(nx, nz, yaw)) {
+      if (Math.abs(v)>1.2) this.condition.health=Math.max(0,this.condition.health-Math.abs(v)*3);
       this.speed = this.slip = 0;
       this.braking = true;
       return;
     }
+    this.condition.fuel=Math.max(0,this.condition.fuel-Math.abs(travel)/6.4);
     this.yaw = yaw;
     this.pos.set(nx, terrain(nx, nz) + 0.01, nz);
     const bank = Math.atan2(terrain(x + c * 0.16, z - s * 0.16) -

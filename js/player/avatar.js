@@ -52,7 +52,8 @@ export function createAvatar() {
   part(head, skin, 0, 0.145, 0, 0.292, 0.33, 0.286, 0.103);
   part(head, hair, 0, 0.245, -0.036, 0.326, 0.225, 0.32, 0.09);
   part(head, hair, -0.026, 0.296, 0.092, 0.315, 0.121, 0.155, 0.055, 0.2);
-  part(head, 0x673434, 0, 0.064, 0.143, 0.068, 0.012, 0.008);
+  const mouth=joint(head,0,.064,.143);
+  part(mouth,0x673434,0,0,0,.068,.012,.008);
   const limbs = [-1, 1].map(side => {
     part(head, skin, side * 0.148, 0.121, 0, 0.048, 0.08, 0.055);
     part(head, ink, side * 0.066, 0.15, 0.141, 0.032, 0.05, 0.014);
@@ -86,7 +87,7 @@ export function createAvatar() {
   bones.clear();
 
   let time = 0, stride = 0, gait = 0, tuck = 0, duck = 0;
-  function pose(dt, distance, running, height, crouched, swimming = false, seated = false) {
+  function pose(dt, distance, running, height, crouched, swimming = false, seated = false, motion) {
     const airborne = height > 0;
     shadow.position.y = (0.012 - height) / root.scale.y;
     shadow.material.opacity = 1 / (1 + height * 5);
@@ -103,6 +104,9 @@ export function createAvatar() {
     chest.rotation.y = Math.sin(stride) * swing * 0.14;
     head.rotation.x = -chest.rotation.x * 0.75 + breath * 0.02;
     head.rotation.y = Math.sin(time * 1.1) * 0.12 * (1 - gait);
+    mouth.scale.y = motion === 'speak' ? 1 + 1.7*Math.abs(Math.sin(time*13)) : 1;
+    if (motion === 'speak') head.rotation.x += .08*Math.sin(time*4);
+    shadow.visible = !swimming;
     for (const { side, arm, elbow, thigh, knee, ankle } of limbs) {
       const arc = side * Math.sin(stride) * swing;
       const bend = Math.max(0, side * Math.cos(stride)) * swing;
@@ -122,7 +126,18 @@ export function createAvatar() {
         arm.rotation.z = side*(seated ? .18 : 1.05);
         arm.rotation.x = seated ? -.61 : stroke;
       }
-      shadow.visible = !swimming;
+
+      if (motion === 'climb') {
+        const reach = side*Math.sin(time*9);
+        arm.rotation.x = -2.36 + reach*.6;
+        thigh.rotation.x = -.74 - reach*.55;
+        knee.rotation.x = .8 + reach*.5;
+        chest.rotation.x = .24;
+      } else if (motion === 'vault') {
+        chest.rotation.x = .72;
+        arm.rotation.x = -.8;
+        thigh.rotation.x = -1.33;
+      }
       elbow.rotation.x = -0.19 - swing * (running ? 1.03 : 0.32) - tuck * 0.45;
     }
   }

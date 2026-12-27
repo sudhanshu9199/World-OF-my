@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Group} from 'three';
+import {createEconomy} from '../js/worldActions.js';
+import {DriveCar} from '../js/trafficSystem.js';
+import {createPad} from '../js/player/controller.js';
+
+test('old wallet migrates fleet, reserves power, persists damage and service',()=>{
+  let raw='{"credits":100,"coffee":3}';
+  const storage={getItem:()=>raw,setItem:(_,v)=>{raw=v;}};
+  const bank=createEconomy(storage), group=new Group();
+  group.userData.wheels=[];
+  const car=new DriveCar(group,'Ember',0,0,()=>0,0);
+  car.condition=bank.state.fleet.Ember;
+  assert.deepEqual(car.condition,{health:100,fuel:100});
+  const step=hit=>car.step(.01,{forward:1,x:0},()=>0,()=>hit,true);
+  car.speed=4;step(false);step(true);
+  assert.ok(car.condition.health<100 && car.condition.fuel<100);
+  car.condition.fuel=0;
+  step(false);
+  assert.ok(car.speed>0);
+  bank.save();
+  const restored=createEconomy(storage);
+  assert.deepEqual(restored.state.fleet.Ember,car.condition);
+  assert.ok(restored.service('Ember','fuel'));
+  assert.ok(!restored.service('Ember','fuel'));
+  assert.ok(restored.service('Ember','health'));
+  assert.equal(createEconomy(storage).state.credits,50);
+  assert.equal(restored.state.coffee,3);
+});
+test('pad handles trigger input, drift and rising edges',()=>{
+  const poll=createPad(),pad={mapping:'standard',axes:[.1,-1,0,0],buttons:[]};
+  const look={targetYaw:0,targetPitch:0}, input={};
+  pad.buttons[1]={pressed:true};
+  assert.equal(poll(pad,input,look,.01,false),'use');
+  assert.equal(input.x,0);
+  assert.equal(input.forward,1);
+  assert.equal(poll(pad,{},look,.01,false),undefined);
+  pad.buttons[7]={value:.7};
+  const driving={};
+  poll(pad,driving,look,.01,true);
+  assert.equal(driving.forward,.7);
+});
