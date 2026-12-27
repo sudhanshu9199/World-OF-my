@@ -1,6 +1,6 @@
 import { createSouth, createSouthState, southRegion, southCarBlocked, depth, stops } from './south.js';
 import { profiles, saveMenu } from './profiles.js';
-import { createQuay, quayY, quayBlocked } from './quay.js';
+import { createQuay, quayY, quayBlocked, archiveBlocked, archiveAction } from './quay.js';
 import { createPad, createPlayer } from './player/controller.js';
 import { showMap, createWallet, createEffects, createPlayerInput, createJournal, createCitizenPanel } from './player/input.js';
 import { createPerformanceMonitor } from "./performance.ts";
@@ -11,19 +11,20 @@ import { createJellyLetterMaterial } from './jellyMaterial.js';
 import { JellyPhysicsSystem } from './jellyPhysics.js';
 import { evalIslandElevation, evalEarthCurvatureY, ISLAND_CENTER, TOWN_CENTER } from './islandSurface.js';
 import { HERO_X, HERO_Z, ENTRY_X, AVE_X, CROSS_Z, HERO_BOUNDS } from './modernCity.js';
-import { createRelay, createEcho, createEconomy, createWorldActions, createStoryScene, createWelcomeMission, streetHeight, WELCOME, STUDIO } from './worldActions.js';
+import { createDispatch, createRelay, createEcho, createEconomy, createWorldActions, createStoryScene, createWelcomeMission, streetHeight, WELCOME, STUDIO } from './worldActions.js';
 import { A2ARegistry } from './a2aRegistry.js';
 import { createAICitizensSystem, createRelationships, RESIDENTS, clockText } from './aiAgents.js';
 
-async function prepareTitle(word) {
-  let worker;
+async function prepareTitle(word,compact) {
+  let worker,watchdog;
   try {
     worker = new Worker(new URL('./title.worker.js', import.meta.url), {type:'module'});
     const data = await new Promise((resolve,reject) => {
       worker.onmessage = event => resolve(event.data);
       worker.onerror = reject;
       worker.onmessageerror = reject;
-      worker.postMessage(word);
+      watchdog=setTimeout(()=>resolve(null),10000);
+      worker.postMessage({word,compact});
     });
     if (data) {
       const geometries = new Map();
@@ -39,13 +40,13 @@ async function prepareTitle(word) {
       return data.result;
     }
   } catch { /* Workers may be disabled by the host. */ }
-  finally { worker?.terminate(); }
+  finally { clearTimeout(watchdog); worker?.terminate(); }
   const {buildJellyWordGeometries} = await import('./jellyGeometry.js');
-  return buildJellyWordGeometries(word);
+  return buildJellyWordGeometries(word,compact);
 }
 
 async function init() {
-  const title = prepareTitle('SUDHANSHU');
+  const began = performance.now();
   const container = document.getElementById('canvas-container');
   const loadingOverlay = document.getElementById('loading-overlay');
   const returnSkyBtn = document.getElementById('return-sky-btn');
@@ -56,8 +57,16 @@ async function init() {
   const autoCycleBtn = document.getElementById('auto-cycle-btn');
   const proximityPrompt = document.getElementById('proximity-prompt');
 
+  const compact = matchMedia('(max-width: 760px)').matches;
+  const title = prepareTitle('SUDHANSHU',compact);
+  const progress = async label => {
+    loadingOverlay.querySelector('span').textContent = label;
+    if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+    else await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  await progress('Preparing graphics…');
   const {
-    renderer,
+    renderer, software, renderFrame,
     setWorldDetail,
     scene,
     camera,
@@ -69,8 +78,8 @@ async function init() {
     toggleVillageDetails,
     updateSky,
     dispose: disposeScene,
-  } = createStudioScene(container);
-
+  } = await createStudioScene(container,progress);
+  loadingOverlay.querySelector('span').textContent='Preparing the skyline…';
   const wordGroup = new THREE.Group();
   scene.add(wordGroup);
 
@@ -94,7 +103,7 @@ async function init() {
   frameWordForViewport(camera, controls, totalWidth, maxHeight);
 
   // Hide loading overlay smoothly once geometry & shaders are ready
-  loadingOverlay.classList.add('hidden');
+  loadingOverlay.querySelector('span').textContent='Rendering the first frame…';
 
   // Camera landing / sky-return / building-entry / first-person ground-look state
   camera.rotation.order = 'YXZ';
@@ -493,13 +502,14 @@ async function init() {
   const south = createSouthState(storyStorage);
   let meridian, detailLevel = 1, localAction;
   const fogColor = new THREE.Color();
+  let below = false, archivePrompt = '';
   const quay = createQuay(scene, matchMedia('(pointer: coarse)').matches);
   let nearEntryTrigger = false;
   let nearGateTrigger = false;
 
   const getWalkableGroundY = (x, z, rooftop = isOnRooftop) => {
     if (southRegion(x,z)) return south.ground(x,z);
-    if (x < -41) return quayY;
+    if (x < -41) return below ? quayY-1.5 : quayY;
     const patioBaseY = evalEarthCurvatureY(HERO_X, -12.6) + evalIslandElevation(HERO_X, -12.6) + 0.04;
     const terraceY = patioBaseY + 0.36;
 
@@ -556,7 +566,7 @@ async function init() {
       return false;
     }
     if (southRegion(x,z)) return south.blocked(x,z);
-    if (x < -41) return quayBlocked(x, z);
+    if (x < -41) return below ? archiveBlocked(x,z) : quayBlocked(x, z);
     if (STUDIO.blocks(x, z, mission.earned)) return true;
     // Water boundary: keep on dry island/coastline
     if (evalIslandElevation(x, z) < 0.08) return true;
@@ -666,6 +676,7 @@ async function init() {
 
   const storyScene = createStoryScene(scene, mission);
   const relay = createRelay();
+  const dispatch = createDispatch();
   const echo = createEcho(storyStorage);
   const sceneCaption = document.createElement('dialog');
   sceneCaption.id = 'echo-scene';
@@ -675,6 +686,7 @@ async function init() {
   sceneCaption.querySelector('button').onclick = () => sceneCaption.close();
   sceneCaption.onclose = () => {
     rooftopShot = null;
+    effects.stopSpeech();
     journal.render(true);
   };
   function playMeeting(chapter) {
@@ -690,7 +702,10 @@ async function init() {
     const line = t < 3.4 ? 'Nia · I counted seven seconds on the roof. The city cameras counted none.' :
       'Nia · Listen to the recorder at Studio 217. That second voice is yours.';
     const caption = sceneCaption.querySelector('p');
-    if (caption.textContent !== line) caption.textContent = line;
+    if (caption.textContent !== line) {
+      caption.textContent = line;
+      if(bank.state.narration) effects.narrate(line);
+    }
     storyScene.update(dt,now/1000,chapter,player.position);
     camera.position.set(chapter.x+.36-t*.054,chapter.y+.54,chapter.z-.72+t*.09);
     camera.lookAt(chapter.x-.82,chapter.y+.49,chapter.z-.37);
@@ -787,10 +802,11 @@ async function init() {
       if (driving) parkCar();
       jumpToLandmark(dest);
     }, mission.objective ? null : {
-      active: Boolean(relay.target), secret: south.mask===15,
+      active: Boolean(relay.target), secret: south.mask===15, dispatch:dispatch.active,
       toggle(id) {
         if (relay.target) { relay.cancel(); close(); }
         else {
+          if (id==='outage' && !dispatch.claim()) return;
           if (!relay.start(id,south.mask)) return;
           close();
           jumpToLandmark(relay.job.dest);
@@ -799,7 +815,7 @@ async function init() {
     }), roomMenu);
 
   function savePosition() {
-    if (!isLanded || isOnRooftop || isInsideBuilding || driving || !player.grounded || mission.objective || relay.target ||
+    if (below || !isLanded || isOnRooftop || isInsideBuilding || driving || !player.grounded || mission.objective || relay.target ||
         south.upper || south.room(player.position.x,player.position.z) || south.diving)
       return 'Exit to free roam and stand outdoors on foot first.';
     const {x,z} = player.position;
@@ -836,6 +852,7 @@ async function init() {
   }
 
   function storyLanding(x, z) {
+    below = false;
     south.reset();
     setRooftopUI(false);
     const point = new THREE.Vector3(x, getWalkableGroundY(x, z), z);
@@ -855,13 +872,17 @@ async function init() {
 
   function storyCommand(action) {
     if (camTransition.active || blackoutAt !== null) return;
-    if (action === 'release' || action === 'keep') {
+    if (['release','keep','consent'].includes(action)) {
       const chapter = echo.chapter;
       if (echoReady() && echo.advance(player.position, isOnRooftop, action)) {
         effects.reward();
         if (chapter.step===0) playMeeting(chapter);
         else journal.render(true);
       } else journal.tell('Move to the indicated location on foot, then open this message again. ' + echo.chapter.line);
+      return;
+    }
+    if (action==='listen') {
+      if(!effects.narrate(echo.conclusion || echo.chapter.line)) journal.tell('Enable sound and install a local English voice to hear this message.');
       return;
     }
     if (action === 'talk') {
@@ -1035,6 +1056,7 @@ async function init() {
       if (state.swimming) state.run = state.jump = state.crouch = false;
     }
     state.boost = bank.state.boostUntil > Date.now();
+    if (below) state.inRoom=true;
     player.update(dt, camera, groundLook, state, isInsideBuilding, isOnRooftop);
     if (player.grounded && !state.swimming) effects.step(Math.hypot(player.position.x - x, player.position.z - z));
     const { x: curX, z: curZ } = player.position;
@@ -1250,6 +1272,23 @@ async function init() {
   };
   function interact() {
     if (driving || blackoutAt !== null || people.talking) return;
+    if (archivePrompt && isLanded && !camTransition.active && player.grounded) {
+      const {x,z} = player.position;
+      const action = archiveAction(x,z,below);
+      if (!action) return;
+      if (action === 'Read consent logs') {
+        if (echo.investigate(player.position,below)) {
+          effects.reward();
+          journal.render();
+        }
+        journal.tell('Archive 07 · Every resident signed a rescue waiver. No one agreed to lose their memories.');
+      } else {
+        below = !below;
+        player.spawn({x:-54,z:-4},0,false);
+        groundLook.yaw = groundLook.targetYaw = 0;
+      }
+      return;
+    }
     if (localAction && isLanded && !camTransition.active && player.grounded) {
       const action = south.action(player.position.x,player.position.z);
       if (!action) return;
@@ -1331,7 +1370,7 @@ async function init() {
     detailLevel = level;
     setWorldDetail(level);
     meridian?.setQuality(level);
-  });
+  },software,performance.now()-began);
   let rafId = 0;
   let lastTime = performance.now();
 
@@ -1460,9 +1499,18 @@ async function init() {
       visiting = null;
     }
     updateNeighbors();
+    if (camTransition.active || !isLanded || player.position.x>=-41) below=false;
+    archivePrompt = isLanded && !camTransition.active && !driving && player.grounded &&
+      !relay.target && archiveAction(player.position.x,player.position.z,below);
+    if(archivePrompt){
+      proximityPrompt.textContent=(touchControls.matches?'Use · ':'E · ')+archivePrompt;
+      proximityPrompt.classList.add('visible');
+    }
     localAction = null;
     if (isLanded && !camTransition.active && !driving && southRegion(player.position.x,player.position.z)) {
       const {x,z} = player.position;
+      if(!mission.objective && !relay.target && !south.upper && dispatch.tick(dt))
+        south.inform('Power outage · Open Map for emergency dispatch');
       if (player.grounded) localAction = south.action(x,z);
       const text = south.notice || (localAction && (touchControls.matches ? 'Use · ' : 'E · ') +
         localAction.label + (localAction.purchase ? ' · ' + bank.prices.coffee + ' Cr' : ''));
@@ -1481,10 +1529,11 @@ async function init() {
       headlamp.target.position.set(pos.x+dx*3,pos.y-.07,pos.z+dz*3);
     }
     input.active(isLanded && !camTransition.active && !people.talking,
-      localAction || nearCitizen || storyUse || isOnRooftop || nearEntryTrigger || nearGateTrigger || nearElevatorTrigger || nearDeskTrigger);
+      archivePrompt || localAction || nearCitizen || storyUse || isOnRooftop || nearEntryTrigger || nearGateTrigger || nearElevatorTrigger || nearDeskTrigger);
     input.vehicle(driving, !driving && isLanded && !isInsideBuilding && !isOnRooftop &&
       player.grounded && trafficSystem.nearbyCar(player.position), driveMessage);
-    physics.update(dt);
+    wordGroup.visible = camera.position.y > -7;
+    if (wordGroup.visible) physics.update(dt);
     aiCitizens.update(dt, now * 0.001, camera, nightMix, hour);
     updateSky(now * 0.001, camera, nightMix, Math.min(dt, 0.05), isAutoCycle || !mission.objective ? solarAngle : null);
     monitor.beforeRender();
@@ -1496,9 +1545,14 @@ async function init() {
     }
     meridian?.update(now * .001,camera,nightMix);
     effects.thunder(meridian?.lightning);
-    quay.update(now * .001, camera);
+    quay.update(now * .001, camera, below);
     session?.update(dt);
-    renderer.render(scene, camera);
+    renderFrame(now*.001,nightMix,detailLevel===0);
+    if (!loadingOverlay.hidden && !loadingOverlay.classList.contains('hidden')) {
+      loadingOverlay.classList.add('hidden');
+      document.getElementById('boot-time').textContent =
+        (software ? 'Software' : 'WebGL') + ' · First frame ' + ((performance.now()-began)/1000).toFixed(2) + ' s';
+    }
     if(photoPending) capturePhoto();
     scene.fog.density = density;
     scene.fog.color.copy(fogColor);
@@ -1563,10 +1617,16 @@ async function init() {
   window.addEventListener('beforeunload', cleanup, { once: true });
 }
 
-init().catch((err) => {
+async function startGame() {
+try { await init(); } catch(err) {
   console.error('Failed to initialize 3D Jelly Typography:', err);
   const overlay = document.getElementById('loading-overlay');
   if (overlay) {
-    overlay.innerHTML = '<span>Unable to load 3D scene. Please refresh.</span>';
+    overlay.classList.remove('hidden');
+    overlay.innerHTML = '<span>Unable to start WebGL. Check graphics acceleration and try again.</span><button>Retry</button>';
+    overlay.querySelector('button').onclick = () => location.reload();
   }
-});
+}
+}
+if (document.readyState==='complete') startGame();
+else window.addEventListener('load',()=>setTimeout(startGame,80),{once:true});

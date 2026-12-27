@@ -1,3 +1,4 @@
+import { softwareDevice, createSoftwareDraw } from './softwareDraw.js';
 import { detailBudget, twilight } from './atmosphere.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -10,7 +11,7 @@ import { createIslandSurface, ISLAND_CENTER, SEA_LEVEL } from './islandSurface.j
  * Initializes the Three.js renderer, studio scene, lighting, environment map,
  * minimal shadow-receiving floor, and damped OrbitControls.
  */
-export function createStudioScene(container) {
+export async function createStudioScene(container,progress) {
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
 
@@ -18,11 +19,13 @@ export function createStudioScene(container) {
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+  const software = softwareDevice(renderer);
+  let draw = software ? createSoftwareDraw() : null;
+  renderer.setPixelRatio(software ? .55 : Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.setSize(width, height);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.14;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !software;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
@@ -30,14 +33,27 @@ export function createStudioScene(container) {
   scene.background = new THREE.Color('#66cce8');
   scene.fog = new THREE.FogExp2('#9ad9ee', 0.0085);
 
+  await progress('Lighting the coastline…');
   const sky = createSkyEnvironment(scene);
   const ocean = createOceanSurface(scene, sky.sunDir, sky.moonDir);
-  const island = createIslandSurface(scene, sky.sunDir);
+  const mainland = new THREE.Group();
+  scene.add(mainland);
+  const island = await createIslandSurface(mainland, progress, software);
+  // The southern car uses the city's geometry but lives outside the mainland sector.
+  const citrine = island.trafficSystem.cars.find(car => car.name === 'Citrine');
+  if (citrine) scene.attach(citrine.group);
 
   // Studio environment reflections for glossy jelly highlights
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTex;
+  let studioTarget;
+  function loadStudio() {
+    if (studioTarget || software) return;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    studioTarget = pmrem.fromScene(room, 0.04);
+    scene.environment = studioTarget.texture;
+    room.dispose();
+    pmrem.dispose();
+  }
 
   const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 320);
   camera.position.set(0, 1.1, 13.5);
@@ -124,6 +140,8 @@ export function createStudioScene(container) {
   const lightDirScratch = new THREE.Vector3();
 
   const updateSky = (elapsed, cam, nightMix = 0, dt = 0.016, solarAngle = null) => {
+    mainland.visible = cam.position.y > -8 || (cam.position.z < 31 && cam.position.x > -42);
+    if (citrine) citrine.group.visible = cam.position.z > 24;
     const windStrength = 1.0 + 0.35 * Math.sin(elapsed * 0.14) + 0.16 * Math.cos(elapsed * 0.31);
     sky.update(elapsed, cam, nightMix, windStrength, solarAngle);
     const dusk = twilight(nightMix);
@@ -166,8 +184,8 @@ export function createStudioScene(container) {
     sky.dispose();
     ocean.dispose();
     island.dispose();
-    envTex.dispose();
-    pmrem.dispose();
+    studioTarget?.dispose();
+    draw?.dispose();
     renderer.dispose();
     if (renderer.domElement.parentNode === container) {
       container.removeChild(renderer.domElement);
@@ -175,8 +193,16 @@ export function createStudioScene(container) {
   };
 
   return {
-    renderer,
+    renderer, software,
+    renderFrame(time,night,lightweight) {
+      if (software || lightweight) {
+        draw ??= createSoftwareDraw();
+        draw.render(renderer,scene,camera,time,night);
+      } else renderer.render(scene,camera);
+    },
     setWorldDetail(level) {
+      if (level > 0) loadStudio();
+      renderer.shadowMap.enabled = !software && level > 0;
       const budget = detailBudget(level);
       ocean.setDetail(level, budget.fineWaves);
       sky.setDetail(budget.nebula);

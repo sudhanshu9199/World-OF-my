@@ -925,7 +925,7 @@ export function createEconomy(storage) {
     return [name,{fuel:percent(saved?.fuel),health:percent(saved?.health)}];
   }));
   const state = {
-    fleet, saver:old?.saver===true,
+    fleet, saver:old?.saver===true, narration:old?.narration===true,
     credits: count(old?.credits, 100), coffee: Math.min(9, count(old?.coffee)),
     meters: count(old?.meters), boostUntil: count(old?.boostUntil),
     studio: old?.studio === true, parking: old?.parking === true,
@@ -1014,20 +1014,33 @@ const chapters = [
   ['The last copy', -54, -7, 'Nia · “We survived. ECHO takes seven seconds from us each night to keep our copies alive. Give us our memories back, or keep the archive running.”', 'Release memories']
 ];
 const endings = {
+  consent: 'Open channel · Nia broadcasts the waivers. At 02:17 the residents vote to disconnect the nightly recorder. The copies wake up in a separate archive, with the right to decide their own future.',
   release: 'Dawn · The archive falls silent. At 02:17 Nia remembers the flood and the people she saved. For the first time, the clock reaches 02:18 without a cut.',
   keep: 'Continuity · The copies survive another night. Seven seconds vanish. Your phone lights up with a message from the archive. “Next time, ask us.”'
 };
 
 export function createEcho(storage) {
-  let step = 0, ending = '', persistent = true;
+  let step = 0, ending = '', evidence = false, persistent = true;
   try {
     const data = JSON.parse(storage.getItem(echoKey));
     if (Number.isInteger(data?.step) && data.step >= 0 && data.step < chapters.length) {
       step = data.step;
+      evidence = data.evidence === true;
       if (step === chapters.length - 1 && typeof data.ending === 'string' && Object.hasOwn(endings,data.ending)) ending = data.ending;
     }
   } catch { persistent = false; }
+  function saveEcho() {
+    try { storage.setItem(echoKey,JSON.stringify({step,ending,evidence})); persistent=true; }
+    catch { persistent=false; }
+  }
   return {
+    get evidence(){ return evidence; },
+    investigate(point,below) {
+      if (!below || ending || evidence || !point || !(Math.hypot(point.x+54,point.z+7)<.73)) return false;
+      evidence=true;
+      saveEcho();
+      return true;
+    },
     get chapter() {
       const [title,x,z,line,action,dest] = chapters[step];
       return {title,x,z,line,action,dest,step,final:step === chapters.length-1};
@@ -1041,11 +1054,10 @@ export function createEcho(storage) {
     advance(point,roof,choice) {
       if (!this.nearby(point,roof)) return false;
       if (this.chapter.final) {
-        if (!['release','keep'].includes(choice)) return false;
+        if (!['release','keep'].includes(choice) && !(choice==='consent' && evidence)) return false;
         ending = choice;
       } else step++;
-      try { storage.setItem(echoKey, JSON.stringify({step,ending})); persistent = true; }
-      catch { persistent = false; }
+      saveEcho();
       return true;
     }
   };
@@ -1059,6 +1071,8 @@ export const jobs = {
     route:[[-7,54],[-12,54,'dive'],[-7,54]]},
   race: {name:'Runway sprint',dest:'meridian',seconds:35,pay:110,
     route:[[5,50],[14,50],[23,50],[31,50],[34,54]]},
+  outage: {name:'Blackout dispatch',dest:'meridian',seconds:52,pay:85,
+    route:[[3,52],[6,48.2],[-2,38.8]]},
   archive: {name:'Surveyors’ cache',dest:'summit',seconds:70,pay:150,
     route:[[-15,40],[-17,37],[-16,44],[-7,54]]}
 };
@@ -1095,6 +1109,27 @@ export function createRelay() {
         index=-1;
         return 'paid';
       }
+    }
+  };
+}
+
+// Offers expire in simulation time and never interrupt another mission.
+export function createDispatch(random=Math.random){
+  let delay=40+random()*45,available=0;
+  return {
+    get active(){return available>0;},
+    tick(dt){
+      if(available>0){available=Math.max(0,available-dt);return false;}
+      delay-=dt;
+      if(delay>0)return false;
+      available=45;
+      delay=100+random()*90;
+      return true;
+    },
+    claim(){
+      if(!available)return false;
+      available=0;
+      return true;
     }
   };
 }

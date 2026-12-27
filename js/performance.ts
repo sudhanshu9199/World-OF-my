@@ -21,12 +21,13 @@ export function qualityController(initial: number) {
 
 type Citizens = { citizens: unknown[], isPaused(): boolean };
 
-export function createPerformanceMonitor(renderer: WebGLRenderer, ai: Citizens, setWorldDetail: (level: number) => void) {
+export function createPerformanceMonitor(renderer: WebGLRenderer, ai: Citizens, setWorldDetail: (level: number) => void, software = false, startupMs = 0) {
   const selector = document.querySelector<HTMLSelectElement>('#quality')!;
   const metrics = document.querySelector<HTMLElement>('#metrics')!;
   const panel = document.querySelector<HTMLDetailsElement>('#performance')!;
-  const initial = renderer.capabilities.maxTextureSize <= 4096 ||
-    navigator.hardwareConcurrency <= 4 || matchMedia('(pointer: coarse)').matches ? 1 : 2;
+  // Start Auto on a single pass. Upgrade after sustained frame headroom.
+  const initial = 0;
+  let ceiling = software || startupMs>4000 ? 0 : 3;
   let level = initial, adjust = qualityController(initial);
   let ms = 0, frames = 0, longest = 0, shadowFrame = 0;
   const reset = () => {
@@ -37,7 +38,9 @@ export function createPerformanceMonitor(renderer: WebGLRenderer, ai: Citizens, 
     level = next;
     shadowFrame = 0;
     setWorldDetail(level);
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.25) * scales[level]);
+    const ratio = Math.min(devicePixelRatio || 1, 1.25) * scales[level];
+    const limit = Math.sqrt(250000 / Math.max(1,innerWidth*innerHeight));
+    renderer.setPixelRatio(software || !level ? Math.min(ratio,limit) : ratio);
   }
   function choose() {
     apply(selector.selectedIndex ? selector.selectedIndex - 1 : initial);
@@ -82,9 +85,12 @@ export function createPerformanceMonitor(renderer: WebGLRenderer, ai: Citizens, 
           'Active AI       ' + (ai.isPaused() ? 0 : ai.citizens.length)
         ].join('\n');
       }
-      if (!selector.selectedIndex) {
-        const next = adjust(fps);
-        if (next !== level) apply(next);
+      if (!software && !selector.selectedIndex) {
+        // Avoid repeated shader recompilation after an unsuccessful promotion.
+        const next = adjust(level === 0 && fps < 57 ? Math.min(39,fps) : fps);
+        if (next < level) ceiling = next;
+        if (next <= ceiling && next !== level) apply(next);
+        if (next > ceiling) adjust=qualityController(level);
       }
       ms = frames = longest = 0;
     },

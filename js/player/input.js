@@ -203,8 +203,13 @@ export function createJournal(mission, steps, command, echo) {
       if (!echo.conclusion) {
         if (chapter.dest) button(chapter.dest, 'Travel · ' + chapter.dest);
         button('release', chapter.action);
-        if (chapter.final) button('keep', 'Keep archive');
+        if (chapter.final) {
+          button('keep','Keep archive');
+          if(echo.evidence) button('consent','Broadcast waivers');
+          else body.querySelector('p').textContent+=' A third option may be hidden beneath the tunnel.';
+        }
       }
+      button('listen','Read aloud');
       if (chapter.dest !== 'home') button('home', 'Go home');
       button('recall', 'Recall Ember');
       button('restart', 'Replay');
@@ -425,6 +430,10 @@ export function createWallet(bank, cargo, command, saves, map, roomMenu) {
       }
       line('Roadside service','An empty tank limits engine power. Driving still earns credits.');
     } else if (page === 'Settings') {
+      line('Dialogue','Use an installed English voice for ECHO. Text stays on screen when no local voice is available.');
+      button(body,s.narration?'Disable narration':'Enable narration',()=>{
+        s.narration=!s.narration;bank.save();render();
+      });
       line('Power','Battery saver limits rendering to about 30 frames per second on a 60 Hz display.');
       button(body,s.saver?'Disable battery saver':'Enable battery saver',()=>{s.saver=!s.saver;bank.save();render();});
       line('Standard gamepad','Left stick moves or steers. Right stick looks. A jumps, B interacts, X enters or exits, Y changes view. Hold LB to run. Triggers drive and reverse.');
@@ -479,7 +488,13 @@ export function createWallet(bank, cargo, command, saves, map, roomMenu) {
 // Start the Web Audio graph only in response to a user gesture.
 export function createEffects(settings) {
   let context, engine, volume, master, stride = 0, flashing = false;
+  let speaking=false;
+  function stopSpeech(){
+    if(speaking) window.speechSynthesis?.cancel();
+    speaking=false;
+  }
   function sync() {
+    if(settings.muted || document.hidden) stopSpeech();
     if (master) master.gain.setTargetAtTime(settings.muted || document.hidden ? 0 : 0.5, context.currentTime, 0.015);
   }
   function unlock() {
@@ -520,6 +535,20 @@ export function createEffects(settings) {
   window.addEventListener('keydown', unlock);
   document.addEventListener('visibilitychange', sync);
   return {
+    stopSpeech,
+    narrate(line){
+      const speech=window.speechSynthesis;
+      if(!speech || settings.muted || document.hidden) return false;
+      const voice=speech.getVoices().find(v=>v.localService && v.lang.startsWith('en'));
+      if(!voice) return false;
+      stopSpeech();
+      const utterance=new SpeechSynthesisUtterance(line);
+      utterance.voice=voice;
+      utterance.onend=utterance.onerror=()=>{speaking=false;};
+      speaking=true;
+      speech.speak(utterance);
+      return true;
+    },
     thunder(active) {
       if (active && !flashing) effect(88,26,1.62,.19);
       flashing = active;
@@ -540,6 +569,7 @@ export function createEffects(settings) {
       window.removeEventListener('click', click, true);
       window.removeEventListener('keydown', unlock);
       document.removeEventListener('visibilitychange', sync);
+      stopSpeech();
       context?.close();
     }
   };
@@ -606,6 +636,7 @@ export function showMap(body, button, line, point, cars, goal, waypoint, select,
       button(body,'Quay relay · 45 s · 60 Cr',()=>relay.toggle('courier'));
       button(body,'Runway sprint · 35 s · 110 Cr',()=>relay.toggle('race'));
       button(body,'Glasswater rescue · 58 s · 95 Cr',()=>relay.toggle('rescue'));
+      if(relay.dispatch) button(body,'Blackout dispatch · 52 s · 85 Cr',()=>relay.toggle('outage'));
       if (relay.secret) button(body,'Surveyors’ cache · 70 s · 150 Cr',()=>relay.toggle('archive'));
       line('Field notes','Drive Citrine across the bridge for the sprint. For the rescue, dive to the gold ring and bring the swimmer back to shore.');
     }

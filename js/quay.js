@@ -12,6 +12,17 @@ export function quayBlocked(x,z) {
     Math.abs(u-a)<w/2+.09 && Math.abs(z-b)<d/2+.09);
 }
 
+export function archiveBlocked(x,z) {
+  return Math.abs(x+54)>1.62 || z> -3.25 || z< -7.4 ||
+    (Math.abs(x+54)>1.02 && z< -4.4 && z> -6.65);
+}
+
+export function archiveAction(x,z,below) {
+  if (Math.hypot(x+54,z+4)<.7) return below ? 'Return to tunnel' : 'Descend to archive';
+  if (below && Math.hypot(x+54,z+7)<.73) return 'Read consent logs';
+  return '';
+}
+
 export function createQuay(scene,compact) {
   const root=new T.Group();
   root.position.set(-54,quayY,0);
@@ -68,6 +79,21 @@ export function createQuay(scene,compact) {
   place(cube,pool,-4,1.55,-1.97,1,3.1,.14);
   for(let i=-4;i<=4;i++) place(cube,glow,i*.2,.012,2.05,.09,.003,.4);
   for(let i=-8;i<=8;i+=2) place(cube,sand,0,.011,i,.035,.002,.65);
+  // The service floor sits inside the old foundation above ocean height.
+  place(cube,stone,0,-1.58,-5.3,3.64,.16,4.66);
+  place(cube,stone,0,-.18,-5.3,3.64,.12,4.66);
+  for(const side of [-1,1]){
+    place(cube,tower,side*1.79,-.85,-5.3,.13,1.35,4.56);
+    place(cube,stone,0,-.85,-5.3+side*2.27,3.63,1.35,.12);
+    place(cube,glow,side*.86,-1.48,-5.3,.024,.016,4.3);
+    for(let i=0;i<4;i++){
+      const z=-4.78-i*.5;
+      place(cube,road,side*1.43,-.96,z,.58,1.08,.42);
+      for(let j=0;j<5;j++) place(cube,glow,side*1.131,-1.27+j*.16,z,.024,.026,.23);
+    }
+  }
+  place(cube,glow,0,-.94,-7.46,.92,.44,.07);
+  for(const y of [.021,-1.481]) place(cube,glow,0,y,-4,.66,.015,.66);
   // Batch static meshes by geometry and material. Moving props stay separate.
   for(const geo of [cube,rock]) for(const mat of [stone,tower,road,glow,sand,pool]){
     const parts=root.children.filter(m=>m.geometry===geo && m.material===mat);
@@ -103,7 +129,7 @@ export function createQuay(scene,compact) {
     root.add(rain);
   }
   return {
-    update(time,camera){
+    update(time,camera,below=false){
       root.visible=camera.position.distanceToSquared(root.position)<95**2;
       if(!root.visible) return;
       beacon.rotation.y=time*2;
@@ -113,7 +139,7 @@ export function createQuay(scene,compact) {
       trees.visible=close;
       const wet=Math.max(0,Math.sin(time*.06));
       road.roughness=.86-.73*wet;
-      rain.visible=close && wet>.15;
+      rain.visible=close && !below && wet>.15;
       if(!close) return;
       scene.fog.density+=.034*wet;
       trees.rotation.z=.004*Math.sin(time*2);

@@ -131,3 +131,9 @@ Run npm run multiplayer with Node 24 and open http://127.0.0.1:4188/ in separate
 The server accepts six temporary guests. Room messages and best times are held in memory. The server checks the five Runway sprint gates in order, independently of local job payouts. Other players are visual, with no shared collision, wallet, story or persistent state. The prototype is restricted to loopback. It has no account system, public matchmaking, voice, trading, cloud saves or production anti-cheat.
 
 Run node --test for logic and local session tests. After npm run build, node verify-build.mjs verifies the production asset responses and runs the built worker with browser messaging emulated in Node. These tests do not measure device FPS.
+
+## Revision 2 · Startup and West Quay
+
+Auto begins with Economy, then tests frame headroom before promoting. A slow launch holds Economy for the session. Choose Balanced, High or Ultra in Performance to request richer materials on accelerated browsers. Software WebGL uses a simpler shading path. The timer measures initialization through the first render submission. It excludes navigation and bundle downloads.
+
+The illuminated pad in the West Quay tunnel leads to the archive. Press E or Use, follow the strip lights to the terminal and read the logs. Return using the same lift. Complete or cancel active jobs before entering. Save outdoors.

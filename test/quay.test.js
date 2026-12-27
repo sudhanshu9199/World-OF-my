@@ -70,3 +70,14 @@ test('courier timer waits for arrival, expires and pays once per run',()=>{
   }
   assert.equal(relay.tick(null,1),undefined);
 });
+
+import {archiveBlocked,archiveAction} from '../js/quay.js';
+test('archive lift, aisle and console are traversable and server racks block movement',()=>{
+  assert.match(archiveAction(-54,-4,false),/Descend/);
+  assert.match(archiveAction(-54,-4,true),/Return/);
+  assert.equal(archiveAction(-54,-7,false),'');
+  assert.match(archiveAction(-54,-7,true),/consent/);
+  for(let z=-4;z>=-7;z-=.1) assert.ok(!archiveBlocked(-54,z));
+  assert.ok(archiveBlocked(-55.3,-5));
+  assert.ok(archiveBlocked(-54,-8));
+});

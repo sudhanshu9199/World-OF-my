@@ -732,9 +732,10 @@ function createTownClockTower(wx, wy, wz) {
  * featuring per-pixel dirt road & cobble micro-texture, stone curbstones, winding wooden fences,
  * dense swaying grass carpets, wildflowers, leafy shrubs, curved cartoon trees, and planed town.
  */
-export function createIslandSurface(scene) {
+export async function createIslandSurface(scene, progress, software = false) {
   const size = 128;
-  const segments = 240;
+  await progress('Shaping the island…');
+  const segments = software ? 108 : 240;
   const geom = new THREE.PlaneGeometry(size, size, segments, segments);
   geom.rotateX(-Math.PI / 2);
 
@@ -770,11 +771,14 @@ export function createIslandSurface(scene) {
   const cMeadowRich = new THREE.Color('#2b5c1a');
   const cHighland = new THREE.Color('#1e4714');
   const cCliff = new THREE.Color('#7d8792');
+  const elevations = new Float32Array(pos.count);
 
   for (let i = 0; i < pos.count; i++) {
+    if (i && i%8192===0) await progress('Mapping the coast…');
     const wx = pos.getX(i) + centerOffsetX;
     const wz = pos.getZ(i) + centerOffsetZ;
     const elev = evalIslandElevation(wx, wz);
+    elevations[i] = elev;
     const wy = evalEarthCurvatureY(wx, wz) + elev;
     pos.setXYZ(i, wx, wy, wz);
   }
@@ -785,7 +789,8 @@ export function createIslandSurface(scene) {
   for (let i = 0; i < pos.count; i++) {
     const wx = pos.getX(i);
     const wz = pos.getZ(i);
-    const elev = evalIslandElevation(wx, wz);
+    if (i%8192===0) await progress('Texturing the terrain…');
+    const elev = elevations[i];
     const ny = norm.getY(i);
     const slope = 1.0 - Math.max(0, Math.min(1, ny));
     const patch = fbm(wx * 0.14 + 11.3, wz * 0.14 - 5.1, 2);
@@ -1051,6 +1056,7 @@ export function createIslandSurface(scene) {
     roughness: 0.78,
     metalness: 0.02,
   });
+  await progress('Placing coastal rocks…');
   const totalBoulderCount = 185;
   const boulderInst = new THREE.InstancedMesh(boulderGeom, boulderMat, totalBoulderCount);
   boulderInst.castShadow = true;
@@ -1208,7 +1214,8 @@ export function createIslandSurface(scene) {
   scene.add(pebbleInst);
 
   // 3. Dense carpet of swaying 7-blade grass tufts with root-to-tip AO (9,000 tufts, 1 draw call)
-  const grassCount = 9000;
+  await progress('Growing meadows…');
+  const grassCount = software ? 450 : 9000;
   const grassGeom = createGrassTuftGeometry();
   const grassMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -1389,6 +1396,7 @@ export function createIslandSurface(scene) {
   scene.add(shrubInst);
 
   // 6. Sculpted Gnarled Oak & White-Bark Birch Trees with 3D leaf-cluster crowns & wind sway
+  await progress('Planting trees…');
   const oakCount = 110;
   const birchCount = 38;
   const canopyGeom = createOakCanopyGeometry();
@@ -1618,6 +1626,7 @@ export function createIslandSurface(scene) {
     [-3.5, -24.5, -0.4, '#486b99', 1.0],
   ];
   const cottageItems = [];
+  await progress('Building the village…');
   const townPropGroup = new THREE.Group();
   const lanternLights = [];
   const lanternMat = new THREE.MeshStandardMaterial({
@@ -1926,6 +1935,7 @@ export function createIslandSurface(scene) {
   const _ropePostWorld = new THREE.Vector3(postX, postY + 0.46, postZ);
 
   // 9. Modern City District (Skyscrapers, Hero Civic Building, Parking Area, Lamps & Traffic)
+  await progress('Opening downtown…');
   const modernCity = createModernCityDistrict(scene, evalIslandElevation, evalEarthCurvatureY);
   for (const instances of [trunkInst, birchTrunkInst, boulderInst]) {
     for (let i = 0; i < instances.count; i++) {
@@ -2076,6 +2086,13 @@ export function createIslandSurface(scene) {
   const villageTargets = [townPropGroup, ...cottageItems.map((c) => c.group)];
   return {
     setDetail({ grass, flowers, shrubs }) {
+      if (software) {
+        grassInst.count=Math.min(360,grassPlaced);
+        flowerInst.count=44;
+        shrubInst.count=12;
+        pebbleInst.count=40;
+        return;
+      }
       grassInst.count = Math.round(grassPlaced * grass);
       flowerInst.count = Math.round(flowersPlaced * flowers);
       shrubInst.count = Math.round(shrubsPlaced * shrubs);

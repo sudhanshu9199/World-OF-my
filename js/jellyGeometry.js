@@ -192,7 +192,7 @@ function applyPillowInflation(geometry, amount = 0.032) {
  * Loads the typeface font and builds inflated, organic 3D letter geometries
  * for the word "SUDHANSHU", centered at the world origin.
  */
-export async function buildJellyWordGeometries(word = 'SUDHANSHU') {
+export async function buildJellyWordGeometries(word = 'SUDHANSHU', compact = false) {
   const loader = new FontLoader();
   const font = await new Promise((resolve, reject) => {
     loader.load(FONT_URL, resolve, undefined, reject);
@@ -214,12 +214,12 @@ export async function buildJellyWordGeometries(word = 'SUDHANSHU') {
       font,
       size: 1.38,
       depth: 0.46,
-      curveSegments: 22,
+      curveSegments: compact ? 6 : 22,
       bevelEnabled: true,
       bevelThickness: 0.25,
       bevelSize: 0.14,
       bevelOffset: 0.015,
-      bevelSegments: 12,
+      bevelSegments: compact ? 3 : 12,
     });
 
     // Weld duplicate vertices for watertight subdivision & smoothing
@@ -228,7 +228,7 @@ export async function buildJellyWordGeometries(word = 'SUDHANSHU') {
     const welded = mergeVertices(baseGeom, 1e-4);
     baseGeom.dispose();
 
-    const subdivided = subdivideLargeEdges(welded, 0.11, 4);
+    const subdivided = subdivideLargeEdges(welded, compact ? .32 : .11, compact ? 1 : 4);
     applyTaubinSmoothing(subdivided, 4, 0.42, -0.40);
     applyPillowInflation(subdivided, 0.036);
     // Final smoothing pass melts away any triangulation creases into a glass-smooth surface

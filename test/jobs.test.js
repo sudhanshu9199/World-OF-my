@@ -24,3 +24,27 @@ for (const id of Object.keys(jobs)) test(id+' respects movement, timer, access a
   run.tick(run.target,0,run.target.mode);
   assert.equal(run.tick(null,100),'timeout');
 });
+
+import {createDispatch,createEcho} from '../js/worldActions.js';
+test('consent ending requires archive evidence and survives a save reload',()=>{
+  let data='{"step":5}';
+  const storage={getItem:()=>data,setItem:(_,value)=>{data=value;}};
+  const echo=createEcho(storage);
+  assert.equal(echo.advance(echo.chapter,false,'consent'),false);
+  assert.equal(echo.investigate(echo.chapter,false),false);
+  assert.equal(echo.investigate({x:-54,z:-4},true),false);
+  assert.equal(echo.investigate(echo.chapter,true),true);
+  const next=createEcho(storage);
+  assert.ok(next.advance(next.chapter,false,'consent'));
+  assert.match(createEcho(storage).conclusion,/waivers/);
+});
+test('dispatches expire, recur, and can only be claimed once',()=>{
+  const d=createDispatch(()=>0);
+  assert.equal(d.tick(39),false);
+  assert.ok(d.tick(1));
+  d.tick(46);
+  assert.ok(!d.claim());
+  d.tick(100);
+  assert.ok(d.claim());
+  assert.ok(!d.claim());
+});
