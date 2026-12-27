@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SUDHANSHU — 3D Interactive Jelly Typography</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="canvas-container" aria-label="Interactive 3D Jelly Typography: SUDHANSHU"></div>
+
+  <div id="loading-overlay" role="status" aria-live="polite">
+    <div class="loader-ring"></div>
+    <span>Inflating jelly typography…</span>
+  </div>
+
+  <button type="button" class="day-night-btn" id="day-night-btn" aria-label="Toggle Day and Night">
+    &#x1F319; Night
+  </button>
+
+  <button type="button" class="world-dir-btn" id="world-dir-btn" aria-label="Open World Directory" aria-expanded="false">
+    &#x1F9ED; Explore
+  </button>
+
+  <button type="button" class="auto-cycle-btn" id="auto-cycle-btn" aria-pressed="false" aria-label="Toggle continuous Time-of-Day cycle">
+    &#x1F552; Cycle
+  </button>
+
+  <button type="button" class="ai-world-btn" id="ai-world-btn" aria-expanded="false" aria-label="Open citizen directory">
+    Citizens
+  </button>
+
+  <aside class="ai-world-panel" id="ai-world-panel" aria-label="Citizen directory">
+    <div class="ai-panel-header">
+      <strong id="people-title">Citizens</strong>
+      <span id="people-time"></span>
+      <button type="button" id="people-close" aria-label="Close citizens">✕</button>
+    </div>
+    <div id="people-content"></div>
+  </aside>
+
+  <div id="ai-bubbles-layer" aria-hidden="true"></div>
+
+  <div class="world-dir-menu" id="world-dir-menu" role="menu" aria-label="World Directory Quick Travel">
+    <button type="button" role="menuitem" data-dest="quay">West Quay · Abandoned island</button>
+    <button type="button" role="menuitem" data-dest="sky">&#x2601;&#xFE0F; Sky View (SUDHANSHU)</button>
+    <button type="button" role="menuitem" data-dest="ember">🚗 Ember · Red compact</button>
+    <button type="button" role="menuitem" data-dest="lagoon">🚙 Lagoon · Blue compact</button>
+    <button type="button" role="menuitem" data-dest="coast">&#x1F3D6;&#xFE0F; Sandy Coastline</button>
+    <button type="button" role="menuitem" data-dest="village">&#x1F3E1; Western Village</button>
+    <button type="button" role="menuitem" data-dest="boulevard">&#x1F6E3;&#xFE0F; 4-Lane Boulevard</button>
+    <button type="button" role="menuitem" data-dest="hero">&#x1F3DB;&#xFE0F; Hero Civic Building</button>
+    <button type="button" role="menuitem" data-dest="lobby">&#x1F6AA; Grand Lobby</button>
+    <button type="button" role="menuitem" data-dest="rooftop">&#x1F3D9;&#xFE0F; Rooftop Terrace</button>
+  </div>
+
+  <button type="button" class="exit-building-btn" id="exit-building-btn" aria-label="Exit building">
+    &#x2190; Exit Building
+  </button>
+
+  <button type="button" class="return-sky-btn" id="return-sky-btn" aria-label="Return to sky view">
+    &uarr; Back to Sky
+  </button>
+
+  <div class="proximity-prompt" id="proximity-prompt" role="status" aria-live="polite"></div>
+
+  <details id="performance"><summary>Performance</summary>
+    <label>Quality <select id="quality"><option>Auto</option><option>Economy</option><option>Balanced</option><option>High</option><option>Ultra</option></select></label>
+    <pre id="metrics">Sampling frames…</pre>
+  </details>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
