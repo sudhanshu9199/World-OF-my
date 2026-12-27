@@ -235,6 +235,8 @@ const UNIT = 0.16;
 const WHEELBASE = 0.41;
 const { clamp, damp } = THREE.MathUtils;
 
+import { southRoad } from './south.js';
+
 export class DriveCar {
   constructor(group, name, x, z, ground, yaw = Math.PI) {
     this.kind = 'drive';
@@ -434,7 +436,7 @@ export class TrafficSystem {
       return false;
     };
     const { x, z } = car.pos;
-    const paved = (Math.abs(x - this.aveX) < 1.9 && z > -23 && z < -2) ||
+    const paved = southRoad(x,z) || (Math.abs(x - this.aveX) < 1.9 && z > -23 && z < -2) ||
       (Math.abs(z - this.crossZ) < 1.45 && x > 0 && x < 17) ||
       (Math.abs(x - this.entryX) < 1.7 && z > -11 && z < -3);
     const steps = Math.ceil(dt * 120);

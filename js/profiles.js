@@ -1,4 +1,4 @@
-const keys = ['welcome','people','wallet','echo','world'].map(name => 'nexora.' + name + '.v1');
+const keys = ['welcome','people','wallet','echo','world','meridian'].map(name => 'nexora.' + name + '.v1');
 const slotKey = n => 'nexora.profile.' + n;
 const active = 'nexora.active';
 function parse(raw) {

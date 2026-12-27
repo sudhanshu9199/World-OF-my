@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { southGround, southRegion } from './south.js';
 import { TrafficSystem } from './trafficSystem.js';
 
 export const CITY_CENTER = new THREE.Vector2(7.4, -13.0);
@@ -1549,7 +1550,7 @@ export function createModernCityDistrict(scene, evalElevation, evalEarthY) {
     }),
   };
 
-  const groundAt = (x, z) => evalEarthY(x, z) + evalElevation(x, z);
+  const groundAt = (x, z) => southRegion(x,z) ? southGround(x,z) : evalEarthY(x, z) + evalElevation(x, z);
 
   // 1. Hero Corporate/Civic Building + Entry Path + Gated Forecourt Complex
   const heroComplex = new THREE.Group();
@@ -1781,6 +1782,7 @@ export function createModernCityDistrict(scene, evalElevation, evalEarthY) {
   // Keep player cars out of the static batch and the automated lane controller.
   for (const [name, color, x, z, yaw] of [
     ['Ember', '#ef4826', AVE_X + 1.58, -5.85, Math.PI],
+    ['Citrine', '#eaa02a', 4, 52, Math.PI],
     ['Lagoon', '#06a6be', AVE_X - 1.58, -13.2, 0],
   ]) {
     const car = buildVehicle(false, color, mats, carGeoms);

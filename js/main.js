@@ -1,3 +1,4 @@
+import { createSouth, createSouthState, southRegion, southCarBlocked, depth, stops } from './south.js';
 import { profiles, saveMenu } from './profiles.js';
 import { createQuay, quayY, quayBlocked } from './quay.js';
 import { createPlayer } from './player/controller.js';
@@ -459,11 +460,15 @@ async function init() {
   try { backingStore = window.localStorage; } catch { /* Private browsing */ }
   const storyStorage = profiles(backingStore);
   const mission = createWelcomeMission(storyStorage);
+  const south = createSouthState(storyStorage);
+  let meridian, detailLevel = 1, localAction;
+  const fogColor = new THREE.Color();
   const quay = createQuay(scene, matchMedia('(pointer: coarse)').matches);
   let nearEntryTrigger = false;
   let nearGateTrigger = false;
 
   const getWalkableGroundY = (x, z, rooftop = isOnRooftop) => {
+    if (southRegion(x,z)) return south.ground(x,z);
     if (x < -41) return quayY;
     const patioBaseY = evalEarthCurvatureY(HERO_X, -12.6) + evalIslandElevation(HERO_X, -12.6) + 0.04;
     const terraceY = patioBaseY + 0.36;
@@ -520,6 +525,7 @@ async function init() {
       if (x > HERO_X - 0.72 && x < HERO_X + 0.72 && z > -17.98 && z < -17.32) return true;
       return false;
     }
+    if (southRegion(x,z)) return south.blocked(x,z);
     if (x < -41) return quayBlocked(x, z);
     if (STUDIO.blocks(x, z, mission.earned)) return true;
     // Water boundary: keep on dry island/coastline
@@ -623,7 +629,7 @@ async function init() {
   let driving = null;
   let driveMessage = '';
   const input = createPlayerInput(keysDown, interact, toggleCar);
-  const roadBlocked = (x, z) => player.solid(x, z, false) ||
+  const roadBlocked = (x, z) => southRegion(x,z) ? southCarBlocked(x,z) : player.solid(x, z, false) ||
     (x > 1.05 && x < 8.25 && z > -18.95 && z < -15.72) ||
     (z < -20.75 && z > -24 && ((x > 4 && x < 9.6) || (x > 11 && x < 13.3))) ||
     STUDIO.contains(x, z) || trafficSystem.hitsScenery(x, z);
@@ -686,7 +692,8 @@ async function init() {
     }));
 
   function savePosition() {
-    if (!isLanded || isOnRooftop || isInsideBuilding || driving || !player.grounded || mission.objective || relay.target)
+    if (!isLanded || isOnRooftop || isInsideBuilding || driving || !player.grounded || mission.objective || relay.target ||
+        south.upper || south.room(player.position.x,player.position.z) || south.diving)
       return 'Exit to free roam and stand outdoors on foot first.';
     const {x,z} = player.position;
     const cars = trafficSystem.cars.map(car => ({name:car.name,x:car.pos.x,z:car.pos.z,yaw:car.yaw}));
@@ -699,7 +706,7 @@ async function init() {
     let world;
     try { world = JSON.parse(storyStorage.getItem('nexora.world.v1')); } catch { return; }
     const valid = p => Number.isFinite(p?.x) && Number.isFinite(p?.z) &&
-      p.x >= -65 && p.x <= 40 && Math.abs(p.z) <= 40;
+      p.x >= -65 && p.x <= 40 && (Math.abs(p.z) <= 40 || southRegion(p.x,p.z));
     if (!valid(world) || player.solid(world.x,world.z,false)) return;
     if (Array.isArray(world.cars)) for (const car of trafficSystem.cars) {
       const saved = world.cars.find(item => item?.name === car.name);
@@ -722,12 +729,21 @@ async function init() {
   }
 
   function storyLanding(x, z) {
+    south.reset();
     setRooftopUI(false);
     const point = new THREE.Vector3(x, getWalkableGroundY(x, z), z);
     startLandingTransition(point);
     camTransition.endPos.copy(point);
     camTransition.endPos.y += 0.52;
     camTransition.endTarget.set(x, point.y + 0.28, z - 1.2);
+    if (southRegion(x,z)) {
+      if (x > 26) camTransition.endTarget.set(34,point.y+.28,54);
+      else if (x === -7) camTransition.endTarget.set(-12,point.y-.2,51);
+      else if (x === -15) camTransition.endTarget.set(-10,point.y-.5,40);
+      else if (z >= 71) camTransition.endTarget.set(7,point.y+.1,74);
+      else if (x > 2 && x < 4) camTransition.endTarget.set(6,point.y+.68,46);
+      if (camTransition.startPos.distanceTo(point)>9) camTransition.arcHeight=10;
+    }
   }
 
   function storyCommand(action) {
@@ -899,9 +915,16 @@ async function init() {
   const updateGroundWalking = (dt) => {
     const { x, z } = player.position;
     const state = input.read();
+    if (southRegion(x,z)) {
+      south.movement(x,z,Boolean(state.x || state.forward || state.jump));
+      state.swimming = depth(x,z) > .2;
+      state.seated = south.seated;
+      state.inRoom = !south.upper && Boolean(south.room(x,z));
+      if (state.swimming) state.run = state.jump = state.crouch = false;
+    }
     state.boost = bank.state.boostUntil > Date.now();
     player.update(dt, camera, groundLook, state, isInsideBuilding, isOnRooftop);
-    if (player.grounded) effects.step(Math.hypot(player.position.x - x, player.position.z - z));
+    if (player.grounded && !state.swimming) effects.step(Math.hypot(player.position.x - x, player.position.z - z));
     const { x: curX, z: curZ } = player.position;
 
     // Seamless transition when walking directly through the revolving glass door
@@ -974,6 +997,11 @@ async function init() {
 
   const jumpToLandmark = (dest) => {
     closeWorldDir();
+    if (Object.hasOwn(stops,dest)) {
+      if (driving) parkCar();
+      storyLanding(...stops[dest]);
+      return;
+    }
     if (dest === 'quay') {
       if (driving) parkCar();
       storyLanding(-54, 8);
@@ -1110,6 +1138,21 @@ async function init() {
   };
   function interact() {
     if (driving || blackoutAt !== null || people.talking) return;
+    if (localAction && isLanded && !camTransition.active && player.grounded) {
+      const action = south.action(player.position.x,player.position.z);
+      if (!action) return;
+      localAction = null;
+      if (action.travel) storyLanding(...action.travel);
+      else if (action.purchase) {
+        const ok = bank.buy(action.purchase);
+        if (ok) effects.reward();
+        south.inform(ok ? 'Coffee added to inventory' : 'Check credits or inventory space');
+      } else {
+        const message = action.run();
+        if (message) south.inform(message);
+      }
+      return;
+    }
     if (nearCitizen && !camTransition.active && !storyUse) {
       people.talk(nearCitizen);
       return;
@@ -1170,7 +1213,11 @@ async function init() {
   window.addEventListener('resize', onResize);
 
   // Animation loop
-  const monitor = createPerformanceMonitor(renderer, aiCitizens, setWorldDetail);
+  const monitor = createPerformanceMonitor(renderer, aiCitizens, level => {
+    detailLevel = level;
+    setWorldDetail(level);
+    meridian?.setQuality(level);
+  });
   let rafId = 0;
   let lastTime = performance.now();
 
@@ -1284,10 +1331,21 @@ async function init() {
       visiting = null;
     }
     updateNeighbors();
+    localAction = null;
+    if (isLanded && !camTransition.active && !driving && southRegion(player.position.x,player.position.z)) {
+      const {x,z} = player.position;
+      if (player.grounded) localAction = south.action(x,z);
+      const text = south.notice || (localAction && (touchControls.matches ? 'Use · ' : 'E · ') +
+        localAction.label + (localAction.purchase ? ' · ' + bank.prices.coffee + ' Cr' : ''));
+      if (text) {
+        proximityPrompt.textContent = text;
+        proximityPrompt.classList.add('visible');
+      }
+    } else if (!isLanded || !southRegion(player.position.x,player.position.z)) south.reset();
     people.update(hour);
     effects.motor(driving);
     input.active(isLanded && !camTransition.active && !people.talking,
-      nearCitizen || storyUse || isOnRooftop || nearEntryTrigger || nearGateTrigger || nearElevatorTrigger || nearDeskTrigger);
+      localAction || nearCitizen || storyUse || isOnRooftop || nearEntryTrigger || nearGateTrigger || nearElevatorTrigger || nearDeskTrigger);
     input.vehicle(driving, !driving && isLanded && !isInsideBuilding && !isOnRooftop &&
       player.grounded && trafficSystem.nearbyCar(player.position), driveMessage);
     physics.update(dt);
@@ -1295,9 +1353,17 @@ async function init() {
     updateSky(now * 0.001, camera, nightMix, Math.min(dt, 0.05), isAutoCycle || !mission.objective ? solarAngle : null);
     monitor.beforeRender();
     const density = scene.fog.density;
+    fogColor.copy(scene.fog.color);
+    if (!meridian && (camera.position.z > 26 || (camTransition.active && camTransition.endPos.z > 29))) {
+      meridian = createSouth(scene,south,touchControls.matches);
+      meridian.setQuality(detailLevel);
+    }
+    meridian?.update(now * .001,camera,nightMix);
+    effects.thunder(meridian?.lightning);
     quay.update(now * .001, camera);
     renderer.render(scene, camera);
     scene.fog.density = density;
+    scene.fog.color.copy(fogColor);
     monitor.sample(frameMs);
   };
   rafId = requestAnimationFrame(animate);
@@ -1315,6 +1381,7 @@ async function init() {
     storyScene.dispose();
     monitor.dispose();
     input.dispose();
+    meridian?.dispose();
     quay.dispose();
     player.dispose();
     window.removeEventListener('resize', onResize);

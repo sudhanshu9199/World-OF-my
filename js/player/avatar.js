@@ -86,7 +86,7 @@ export function createAvatar() {
   bones.clear();
 
   let time = 0, stride = 0, gait = 0, tuck = 0, duck = 0;
-  function pose(dt, distance, running, height, crouched) {
+  function pose(dt, distance, running, height, crouched, swimming = false, seated = false) {
     const airborne = height > 0;
     shadow.position.y = (0.012 - height) / root.scale.y;
     shadow.material.opacity = 1 / (1 + height * 5);
@@ -111,6 +111,18 @@ export function createAvatar() {
       ankle.rotation.x = -(thigh.rotation.x + knee.rotation.x) * 0.78;
       arm.rotation.x = arc * 0.79 + tuck * side * 0.85 + breath * 0.033;
       arm.rotation.z = side * (0.095 + tuck * 0.65);
+      if (swimming || seated) {
+        const stroke = Math.sin(time*5)*side;
+        thigh.rotation.x = seated ? -1.53 : .44 + stroke*.31;
+        knee.rotation.x = seated ? 1.53 : .35;
+        ankle.rotation.x = 0;
+        chest.rotation.x = seated ? .08 : .65;
+        hips.position.y = seated ? .64 : .93;
+        head.rotation.x = -chest.rotation.x;
+        arm.rotation.z = side*(seated ? .18 : 1.05);
+        arm.rotation.x = seated ? -.61 : stroke;
+      }
+      shadow.visible = !swimming;
       elbow.rotation.x = -0.19 - swing * (running ? 1.03 : 0.32) - tuck * 0.45;
     }
   }

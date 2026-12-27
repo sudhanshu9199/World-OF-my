@@ -452,7 +452,7 @@ export function createWallet(bank, cargo, command, saves, map) {
 
 // Start the Web Audio graph only in response to a user gesture.
 export function createEffects(settings) {
-  let context, engine, volume, master, stride = 0;
+  let context, engine, volume, master, stride = 0, flashing = false;
   function sync() {
     if (master) master.gain.setTargetAtTime(settings.muted || document.hidden ? 0 : 0.5, context.currentTime, 0.015);
   }
@@ -494,6 +494,10 @@ export function createEffects(settings) {
   window.addEventListener('keydown', unlock);
   document.addEventListener('visibilitychange', sync);
   return {
+    thunder(active) {
+      if (active && !flashing) effect(88,26,1.62,.19);
+      flashing = active;
+    },
     toggle() { unlock(); sync(); },
     reward() { effect(480, 1280, 0.32, 0.17); },
     step(distance) {
@@ -519,7 +523,7 @@ export function createEffects(settings) {
 export function showMap(body, button, line, point, cars, goal, waypoint, select, travel, relay) {
   const canvas=document.createElement('canvas');
   canvas.width=660;
-  canvas.height=480;
+  canvas.height=792;
   canvas.style.cssText='width:100%;border-radius:12px;cursor:crosshair';
   canvas.setAttribute('aria-label','Island map. Tap land to set a destination.');
   const ctx=canvas.getContext('2d');
@@ -532,11 +536,20 @@ export function showMap(body, button, line, point, cars, goal, waypoint, select,
   }
   function draw(target) {
     ctx.fillStyle='#08243a';
-    ctx.fillRect(0,0,660,480);
+    ctx.fillRect(0,0,660,792);
+    ctx.fillStyle='#37665c';
+    ctx.fillRect(px(-20),py(34),240,240);
+    ctx.fillRect(px(27),py(41),60,108);
+    ctx.fillStyle='#77938b';
+    for(const z of [42,50,58,66]) ctx.fillRect(px(-5),py(z)-4,z===50?237:138,8);
+    for(const x of [2,10]) ctx.fillRect(px(x)-4,py(35),8,222);
+    dot(-12,54,25,'#219ca6');
     dot(-3,-14,198,'#245652');
     dot(-54,0,66,'#455568');
     ctx.fillStyle='#bed9dd';
     ctx.font='600 21px system-ui';
+    ctx.fillText('MERIDIAN',353,500);
+    ctx.fillText('AIRPORT',540,573);
     ctx.fillText('WEST QUAY',29,408);
     ctx.fillText('NEXORA',332,102);
     ctx.fillText('N ↑',24,40);
@@ -558,13 +571,13 @@ export function showMap(body, button, line, point, cars, goal, waypoint, select,
   }
   canvas.onclick=event=>{
     const rect=canvas.getBoundingClientRect();
-    mark({x:(event.clientX-rect.left)*110/rect.width-70,z:(event.clientY-rect.top)*80/rect.height-53});
+    mark({x:(event.clientX-rect.left)*110/rect.width-70,z:(event.clientY-rect.top)*132/rect.height-53});
   };
   if (relay) {
     line('Quay relay · 60 Cr','Run through the gold markers and return to the start in 45 seconds. Time starts at the first marker.');
     button(body,relay.active ? 'Cancel relay' : 'Start relay',relay.toggle);
   }
   button(body,'Clear pin',()=>mark(null));
-  for(const [id,label] of [['quay','West Quay'],['hero','Civic'],['coast','Beach'],['ember','Ember']])
+  for(const [id,label] of [['meridian','Meridian'],['basin','Glasswater'],['runway','Airport'],['quay','West Quay'],['hero','Civic'],['coast','Beach'],['ember','Ember']])
     button(body,label,()=>travel(id));
 }

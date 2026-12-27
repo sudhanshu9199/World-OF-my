@@ -100,3 +100,14 @@ Use the same browser, host and port as before to see existing local saves. Run n
 ### Verification remaining
 
 Check the entire Welcome → ECHO journey on real desktop and mobile hardware, including both endings, driving handoffs, returning from the island, save reload and sustained performance in wet weather. The scene uses stylized geometry and local mist and rain. The additional city districts, full traversal and weather systems, cinematic production, complete vehicle and career expansion, full phone suite, advanced rendering passes, cloud services and multiplayer remain outstanding. Citizen AI remains paused.
+## Phase 8 · Meridian
+
+Choose Explore → Meridian. The gold car Citrine is parked next to the shuttle. Press F or Enter on the touch controls to drive. The shuttle uses E or Use and connects downtown, the airport and the harbor. Shuttles, ladders and vaults use travel transitions. Traffic lights are visual signals. The original traffic simulation stays in the original city.
+
+Approach the front entrance on the south side of a building. Open the door, walk inside, then use the left counter, right chair or rear lift. Return to the illuminated terrace pad for the ride down. Move to stand up. Coffee purchases share the wallet and inventory. The buildings share a lobby layout.
+
+Visit Glasswater and walk into the lake. Use Dive in deeper water and Surface to return. The lake, ridge cave, runway and villa district each hide a survey chip. Collected chips persist in your current profile. Swimming is confined to the lake and river. North Ridge has a graded road and tunnel. The rail south of Cedar Row supports vaulting.
+
+Weather and seasonal foliage are local visual cycles. The Ultra preset enables a planar lake reflection on desktop. Keep Auto on for adaptive resolution and use Economy on slower devices. Sustained FPS on physical phones remains unverified.
+
+The archive includes the built dist directory and source. Serve dist over HTTP or run npm ci and npm run dev with Node 24. Save data stays in the browser origin. Use the wallet export before moving to another host or port.

@@ -53,7 +53,7 @@ export function createPlayer(scene, ground, blocked, cottages, parked = () => fa
     if (input.switchView) firstPerson = !firstPerson;
     const crouch = input.crouch && !height;
     const sprint = input.run && !crouch;
-    const speed = (inside ? 0.74 : 1.05) * (crouch ? 0.46 : sprint ? (input.boost ? 2.8 : 2.25) : 1);
+    const speed = (input.swimming ? 0.68 : inside ? 0.74 : 1.05) * (crouch ? 0.46 : sprint ? (input.boost ? 2.8 : 2.25) : 1);
     const scale = speed / Math.max(1, Math.hypot(input.x, input.forward));
     const sin = Math.sin(look.yaw), cos = Math.cos(look.yaw);
     const vx = (input.x * cos - input.forward * sin) * scale;
@@ -80,7 +80,7 @@ export function createPlayer(scene, ground, blocked, cottages, parked = () => fa
       root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-18 * dt));
     }
     position.y = ground(position.x, position.z) + height;
-    avatar.pose(dt, distance, sprint, height, crouch);
+    avatar.pose(dt, distance, sprint, height, crouch, input.swimming, input.seated);
 
     const pitch = firstPerson ? look.pitch : MathUtils.clamp(look.pitch, -1.12, 0.16);
     camera.rotation.set(pitch, look.yaw, 0, 'YXZ');
@@ -97,7 +97,7 @@ export function createPlayer(scene, ground, blocked, cottages, parked = () => fa
       const x = focus.x + backward.x * d, z = focus.z + backward.z * d;
       const y = focus.y + backward.y * d;
       if ((!roof && solid(x, z, inside)) || y < ground(x, z) + 0.11 ||
-          (inside && y > ground(position.x, position.z) + 0.83)) {
+          ((inside || input.inRoom || input.swimming) && y > ground(position.x, position.z) + (input.swimming ? .6 : .83))) {
         zoom = Math.max(0, d - 0.14);
         break;
       }
