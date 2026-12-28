@@ -755,7 +755,9 @@ async function init() {
     } catch { journal.tell('Photo could not be saved. Check available browser storage.'); }
   }
   let session;
+  let race=null, armed=true, loadingGT=false;
   function publicPose(){
+    if(race) return null;
     if(!isLanded || camTransition.active || blackoutAt!==null || rooftopShot) return null;
     const {x,y,z}=driving?.pos || player.position;
     return {x,y,z,yaw:driving?.yaw ?? player.heading,car:driving?.name ?? null};
@@ -1382,6 +1384,24 @@ async function init() {
     lastTime = now;
     wallet.update();
     if (wallet.open || document.hidden) return;
+    if (race) { race.frame(dt); return; }
+    if (isLanded && !camTransition.active && !loadingGT) {
+      const {x,z} = driving?.pos || player.position;
+      const distance = Math.hypot(x-stops.circuit[0],z-stops.circuit[1]);
+      if(distance>2.4) armed=true;
+      if(armed && distance<1.45 && !relay.target && !mission.objective && !people.talking){
+        armed=false;
+        loadingGT=true;
+        driving?.park();
+        keysDown.clear();
+        effects.motor(null);
+        import('./race.js').then(({startGT})=>{
+          race=startGT(renderer,bank,effects,()=>{ race=null; lastTime=performance.now(); });
+        }).catch(error=>{console.error(error); alert('Circuit unavailable. Leave the gate and return to retry.');})
+          .finally(()=>{loadingGT=false;});
+      }
+    }
+    if(loadingGT) return;
 
     if (blackoutAt !== null) {
       const seconds = (now - blackoutAt) / 1000;

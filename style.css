@@ -581,3 +581,18 @@ body {
 @media (max-width: 700px) {
   .proximity-prompt { bottom: 66px; }
 }
+
+body.racing > :not(#canvas-container):not(#gt) { display:none!important }
+#gt { position:fixed; inset:0; z-index:99999; touch-action:none; user-select:none }
+#gt canvas { width:100%;height:100%;position:absolute; inset:0; pointer-events:none }
+#gt button { background:#101924cc; color:white; font: 400 14px "Segoe UI", Roboto, Arial, sans-serif; border:1px solid #ffffff66; border-radius:7px; padding:5px 10px; touch-action:none; cursor:pointer }
+#gt button:active {background:#1379ae}
+.gt-menu,.gt-pedals {position:absolute;display:flex;gap:5px;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom))}
+.gt-pedals {display:none;width:96%}
+.gt-pedals i {flex:1}
+@media(pointer:coarse),(max-width:899px){
+ .gt-pedals {display:flex}
+ .gt-pedals button {padding:0;width:min(16vw,90px);height:50px}
+ .gt-menu {bottom:max(72px,calc(env(safe-area-inset-bottom) + 56px))}
+ #gt .gt-menu button {font-size:12px;padding:6px 9px}
+}

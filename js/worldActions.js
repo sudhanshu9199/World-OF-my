@@ -983,6 +983,12 @@ export function createEconomy(storage) {
       save();
       return true;
     },
+    finishGT(rank) {
+      const pay = 20 + (16-rank)*4;
+      state.credits += pay;
+      save();
+      return pay;
+    },
     completeRelay(job=jobs.courier) { state.credits += job.pay; save(); },
     get persistent() { return persistent; },
     get rank() {

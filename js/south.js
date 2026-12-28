@@ -5,7 +5,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 export const southY = -16.8;
 export const stops = {
   meridian: [2.9, 52], basin: [-7, 54], summit: [-15, 40],
-  runway: [31, 50.9], marina: [9, 71]
+  runway: [31, 50.9], circuit: [34, 44.8], marina: [9, 71]
 };
 export const districts = [
   [-2,36.5,3,'North Clinic','hospital'],[6,38,2,'City Police','police'],[14,38,2,'Forge Works','industry'],
@@ -299,6 +299,10 @@ export function createSouth(scene,state,compact=false) {
     add(x+.25,1.1,73,.5,1.33,.06,0xe4964a);
   }
   add(-3,.15,69,2.6,.3,.12,wood);
+  for(const x of [32.45,35.55]) add(x,1,44.8,.14,2,.14,0xf64925);
+  add(34,2,44.8,3.25,.32,.17,ink);
+  for(let i=0;i<16;i++) for(let j=0;j<2;j++)
+    add(32.5+i*.2,.055,44.7+j*.2,.2,.02,.2,(i+j)%2?ivory:ink);
   const infrastructure=civil.finish();
   const wild=sector('Highlands'), hill=wild.put;
   for(let i=0;i<32;i++){
@@ -402,7 +406,7 @@ export function createSouth(scene,state,compact=false) {
 
   }
   if(typeof document!=='undefined'){
-    const labels=[...districts.map(([x,z,,title])=>[x,1.38,z+2.03,title]),
+    const labels=[[34,2.38,44.8,'MERIDIAN GT • RACE'],...districts.map(([x,z,,title])=>[x,1.38,z+2.03,title]),
       [4,1.47,51.5,'AIRPORT  →'],[9,1.47,71,'CITY  →'],[31,1.47,50.5,'HARBOR  →'],[-5,1.45,39,'RIDGE  ←']];
     const sheet=document.createElement('canvas');
     sheet.width=1024;sheet.height=1024;

@@ -137,3 +137,10 @@ Run node --test for logic and local session tests. After npm run build, node ver
 Auto begins with Economy, then tests frame headroom before promoting. A slow launch holds Economy for the session. Choose Balanced, High or Ultra in Performance to request richer materials on accelerated browsers. Software WebGL uses a simpler shading path. The timer measures initialization through the first render submission. It excludes navigation and bundle downloads.
 
 The illuminated pad in the West Quay tunnel leads to the archive. Press E or Use, follow the strip lights to the terminal and read the logs. Return using the same lift. Complete or cancel active jobs before entering. Save outdoors.
+
+## Meridian GT
+
+In free roam, open Explore and choose Meridian GT · Race gate, or cross the checkered arch at the north end of Meridian Airport (34, 44.8). Finish active welcome or relay objectives first. The circuit opens automatically and waits for throttle.
+
+Hold W or Up for gas, A/D or Left/Right to steer, S or Down to brake and Shift for DRS above 65 km/h. Draft behind a rival to recharge faster. Touch controls support simultaneous steering and throttle. P pauses and Escape exits. Finish three laps for 20–80 credits depending on position. Restart resets this race. Exit returns you to the airport. Move away from the gate before entering again.
+

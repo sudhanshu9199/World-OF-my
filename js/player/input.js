@@ -642,6 +642,6 @@ export function showMap(body, button, line, point, cars, goal, waypoint, select,
     }
   }
   button(body,'Clear pin',()=>mark(null));
-  for(const [id,label] of [['meridian','Meridian'],['basin','Glasswater'],['runway','Airport'],['quay','West Quay'],['hero','Civic'],['coast','Beach'],['ember','Ember']])
+  for(const [id,label] of [['meridian','Meridian'],['basin','Glasswater'],['runway','Airport'],['circuit','GT Race'],['quay','West Quay'],['hero','Civic'],['coast','Beach'],['ember','Ember']])
     button(body,label,()=>travel(id));
 }
